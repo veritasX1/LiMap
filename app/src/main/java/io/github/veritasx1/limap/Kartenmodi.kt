@@ -81,7 +81,11 @@ import org.maplibre.android.snapshotter.MapSnapshotter
  * z. B. Satellit bis DOP20 SH, ad098e6d). Weitere Stilgruppen (Themen, Historisch, NATO …) kommen als
  * weitere Einträge mit eigenen Quellen dazu.
  */
-data class Kartenmodus(val id: String, val name: String, val hell: Farbsatz?, val dunkel: Farbsatz?) {
+data class Kartenmodus(
+    val id: String, val name: String, val hell: Farbsatz?, val dunkel: Farbsatz?,
+    /** UTM/MGRS-Gitter mit Planzeiger darüber (fd5a746c). */
+    val gitter: Boolean = false,
+) {
     val verfuegbar get() = hell != null && dunkel != null
     fun farben(dunkelModus: Boolean) = (if (dunkelModus) dunkel else hell) ?: Stil.HELL
 }
@@ -122,7 +126,10 @@ object Kartenmodi {
             folgt("generalstab", "General\u00ADstab"), folgt("messtisch", "Mess\u00ADtisch\u00ADblatt"), folgt("tk25", "TK25 70er"),
             folgt("schulatlas", "Schulatlas"), folgt("zeitreise", "Zeitreise"),
         )),
-        Kategorie("Militärisch", listOf(folgt("mgrs", "MGRS-Gitter"), folgt("mtk50", "MTK 50"))),
+        Kategorie("Militärisch", listOf(
+            Kartenmodus("mgrs", "MGRS-Gitter", Stil.HELL, Stil.DUNKEL, gitter = true),
+            folgt("mtk50", "MTK 50"),
+        )),
         Kategorie("Seekarte", listOf(folgt("int1", "INT 1"))),
         Kategorie("Nachladen", listOf(folgt("nc", "Eigene Quellen"))),
     )

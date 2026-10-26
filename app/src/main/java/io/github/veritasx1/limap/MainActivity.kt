@@ -132,6 +132,7 @@ private fun LiMapOberflaeche() {
     // Breite, Länge, Zoom, Richtung, Neigung – übersteht Neuaufbau und Prozessende (355fc1f3)
     val kamera = rememberSaveable { doubleArrayOf(54.3233, 10.1228, 11.0, 0.0, 0.0) }
     var zoom by remember { mutableStateOf(kamera[2]) }
+    var mitte by remember { mutableStateOf<LatLng?>(null) }
 
     val suche = rememberSuchkartenZustand()
     val dichte = androidx.compose.ui.platform.LocalDensity.current
@@ -144,6 +145,24 @@ private fun LiMapOberflaeche() {
 
         // Statusleiste auf Glas statt mitten in der Beschriftung (c40e0725): Leistenhöhe plus 6 dp
         StatusleistenGlas(glas, toenung, dunkel, Modifier.align(Alignment.TopCenter))
+
+        // UTM/MGRS-Gitter (fd5a746c): nach jedem Stillstand der Kamera für den sichtbaren Ausschnitt neu rechnen
+        var gitterStand by remember { mutableStateOf(0) }
+        DisposableEffect(karte) {
+            val k = karte
+            val ruhe = MapLibreMap.OnCameraIdleListener { gitterStand++ }
+            k?.addOnCameraIdleListener(ruhe)
+            onDispose { k?.removeOnCameraIdleListener(ruhe) }
+        }
+        LaunchedEffect(stil, modus, gitterStand, dunkel) {
+            val k = karte ?: return@LaunchedEffect
+            val s = stil ?: return@LaunchedEffect
+            if (!modus.gitter) { Gitter.zeigen(s, null, GITTER_HELL); return@LaunchedEffect }
+            val grenzen = k.projection.visibleRegion.latLngBounds
+            val z = k.cameraPosition.zoom
+            val json = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { Gitter.geojson(grenzen, z) }
+            Gitter.zeigen(s, json, if (systemDunkel) GITTER_DUNKEL else GITTER_HELL)
+        }
 
         // Gewählter Suchtreffer als roter Punkt (Ortskarte folgt mit c59661d7); nach jedem Stilwechsel neu
         LaunchedEffect(stil, suche.gewaehlt) { stil?.let { Auswahl.zeigen(context, it, suche.gewaehlt) } }
@@ -170,7 +189,10 @@ private fun LiMapOberflaeche() {
         DisposableEffect(karte) {
             val k = karte
             val hoerer = MapLibreMap.OnCameraMoveListener {
-                k?.let { richtung = it.cameraPosition.bearing; neigung = it.cameraPosition.tilt; zoom = it.cameraPosition.zoom }
+                k?.let {
+                    richtung = it.cameraPosition.bearing; neigung = it.cameraPosition.tilt; zoom = it.cameraPosition.zoom
+                    mitte = it.cameraPosition.target // nur der Planzeiger liest das
+                }
             }
             k?.addOnCameraMoveListener(hoerer)
             onDispose { k?.removeOnCameraMoveListener(hoerer) }
@@ -207,6 +229,34 @@ private fun LiMapOberflaeche() {
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End))
                 .padding(end = KNOPF_RAND, bottom = ueberSuche),
         )
+
+        // Planzeiger: Fadenkreuz in der Mitte, MGRS der Kartenmitte oben (fd5a746c)
+        if (modus.gitter) {
+            val mitte = mitte ?: karte?.cameraPosition?.target
+            val farbe = Color(if (systemDunkel) 0xFF8EC5FF else 0xFF1E5AA8)
+            Canvas(Modifier.align(Alignment.Center).size(28.dp)) {
+                val b = 1.5.dp.toPx()
+                drawLine(farbe, Offset(0f, size.height / 2), Offset(size.width * 0.38f, size.height / 2), b)
+                drawLine(farbe, Offset(size.width * 0.62f, size.height / 2), Offset(size.width, size.height / 2), b)
+                drawLine(farbe, Offset(size.width / 2, 0f), Offset(size.width / 2, size.height * 0.38f), b)
+                drawLine(farbe, Offset(size.width / 2, size.height * 0.62f), Offset(size.width / 2, size.height), b)
+            }
+            if (mitte != null) {
+                BasicText(
+                    Utm.mgrs(mitte.latitude, mitte.longitude, 5),
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = oben + 6.dp + 10.dp)
+                        .liGlasFlaeche(glas, RoundedCornerShape(50), LiGlas.KLEIN, nennungToenung(dunkel), dunkel, frost = GLAS_FROST)
+                        .padding(horizontal = 14.dp, vertical = 6.dp)
+                        .semantics { contentDescription = "Planzeiger, MGRS der Kartenmitte" },
+                    style = TextStyle(
+                        color = Color(if (dunkel) 0xFFFFFFFF else 0xFF000000), fontSize = 15.sp,
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                    ),
+                )
+            }
+        }
 
         if (!vorhanden) {
             BasicText(
@@ -342,6 +392,10 @@ val GLAS_FROST = 0.dp
  * Tönung aller Glasflächen über der Karte: heller bzw. dunkler als „normal“ aus dem Glasvergleich (0x66FFFFFF /
  * 0x38000000), damit Namen darunter nur blass durchscheinen (c40e0725, Olaf 26.10.).
  */
+/** Gitterfarben: Blau wie auf topographischen Karten, im Dunkeln heller. */
+val GITTER_HELL = Gitter.Aussehen("#1E5AA8", "#FFFFFF")
+val GITTER_DUNKEL = Gitter.Aussehen("#8EC5FF", "#1C1C1E")
+
 @Composable
 fun glasToenung(dunkel: Boolean): Int =
     if (LocalKraeftigesGlas.current) nennungToenungFest(dunkel)
