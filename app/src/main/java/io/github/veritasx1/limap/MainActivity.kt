@@ -51,6 +51,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.size
@@ -79,6 +80,7 @@ import li.material.liGlasQuelle
 import li.material.rememberLiGlasQuelle
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
@@ -121,12 +123,17 @@ private fun LiMapOberflaeche() {
     var zoom by remember { mutableStateOf(kamera[2]) }
 
     val suche = rememberSuchkartenZustand()
+    val suchIndex = remember { Suche(context) }
+    var auswahl by remember { mutableStateOf<Treffer?>(null) }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         KartenAnsicht(kamera, Modifier.fillMaxSize().liGlasQuelle(glas)) { karte = it }
 
         // Statusleiste auf Glas statt mitten in der Beschriftung (c40e0725): Leistenhöhe plus 6 dp
         StatusleistenGlas(glas, toenung, dunkel, Modifier.align(Alignment.TopCenter))
+
+        // Gewählter Suchtreffer als roter Punkt (Ortskarte folgt mit c59661d7); nach jedem Stilwechsel neu
+        LaunchedEffect(stil, auswahl) { stil?.let { Auswahl.zeigen(it, auswahl) } }
 
         LaunchedEffect(karte, dunkel, modus) {
             val k = karte ?: return@LaunchedEffect
@@ -157,9 +164,11 @@ private fun LiMapOberflaeche() {
         // Panoramax), rechts die Kapsel aus Kartenmodus und Standort, Unterkanten bündig. Ausgeblendet, solange die
         // Kartenmodi offen sind oder die Suchkarte groß ist (wie Apple).
         val ueberSuche = (if (quer) 8.dp else suche.oberkante) + (if (quer) KNOPF_UEBER_KARTE else suche.knopfAbstand)
-        val knoepfe = !modiOffen && (quer || suche.stufe != Stufe.GROSS)
+        val knoepfe = !modiOffen && (quer || suche.knoepfeSichtbar > 0f)
+        val knopfAlpha = if (quer) 1f else suche.knoepfeSichtbar
         if (knoepfe) Column(
             Modifier.align(Alignment.BottomStart)
+                .graphicsLayer { alpha = knopfAlpha }
                 .navigationBarsPadding()
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))
                 .padding(start = linksFrei + KNOPF_RAND, bottom = ueberSuche),
@@ -171,6 +180,7 @@ private fun LiMapOberflaeche() {
         if (knoepfe) KartenKapsel(
             karte, stil, dunkel, glas, kartenmodus = { modiOffen = true },
             modifier = Modifier.align(Alignment.BottomEnd)
+                .graphicsLayer { alpha = knopfAlpha }
                 .navigationBarsPadding()
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End))
                 .padding(end = KNOPF_RAND, bottom = ueberSuche),
@@ -205,6 +215,12 @@ private fun LiMapOberflaeche() {
 
         Suchkarte(
             suche, gesamt = maxHeight, oben = oben, unten = unten, quer = quer, dunkel = dunkel, glas = glas,
+            suche = suchIndex,
+            nahe = { karte?.cameraPosition?.target?.let { it.latitude to it.longitude } },
+            waehlen = { t ->
+                auswahl = t
+                karte?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(t.lat, t.lon), t.zoom), 900)
+            },
             // Unterer Abstand regelt die Suchkarte selbst (flach über, ab mittel auf der Gestenleiste wie iPhone)
             modifier = Modifier.align(if (quer) Alignment.BottomStart else Alignment.BottomCenter)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)),

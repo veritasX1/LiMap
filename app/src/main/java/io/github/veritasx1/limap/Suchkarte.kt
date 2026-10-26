@@ -46,6 +46,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.BasicText
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -95,6 +101,8 @@ class SuchkartenZustand(stufe: Stufe) {
     var oberkante by androidx.compose.runtime.mutableStateOf(FLACH_UNTEN + FLACH_HOEHE)
     /** Abstand der Knopfspalten über der Karte: 18 dp flach, 16 dp ab mittel (iPhone). */
     var knopfAbstand by androidx.compose.runtime.mutableStateOf(18.dp)
+    /** Sichtbarkeit der Knopfspalten: 1 bis mittel, über mittel ausgeblendet (iPhone-Video 26.10.). */
+    var knoepfeSichtbar by androidx.compose.runtime.mutableStateOf(1f)
 }
 
 @Composable
@@ -118,7 +126,9 @@ private val FLACH_HOEHE = 61.dp
 private val FLACH_GRABBER_OBEN = 3.5.dp
 private val FLACH_FELD = 34.dp
 private val FLACH_INNEN = 13.dp
-private val BLATT_SEITE = 7.5.dp
+private val BLATT_SEITE = 7.dp
+/** In „groß“ fast randlos (iPhone-Video: ≈ 1 pt). */
+private val GROSS_SEITE = 1.dp
 private val BLATT_UNTEN = 8.dp
 private val BLATT_GRABBER_OBEN = 5.dp
 private val BLATT_FELD = 40.dp
@@ -145,6 +155,9 @@ fun Suchkarte(
     quer: Boolean,
     dunkel: Boolean,
     glas: LiGlasQuelle,
+    suche: Suche,
+    nahe: () -> Pair<Double, Double>?,
+    waehlen: (Treffer) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val dichte = LocalDensity.current
@@ -175,13 +188,23 @@ fun Suchkarte(
     val h = zustand.hoehe.value.coerceAtLeast(0f)
     // 0 = flache Leiste, 1 = Blatt ab mittel
     val t = if (quer) 1f else ((h - flachPx) / (mittelPx - flachPx).coerceAtLeast(1f)).coerceIn(0f, 1f)
-    val seite = mische(FLACH_SEITE, BLATT_SEITE, t)
-    val abstandUnten = mische(flachUnten, blattUnten, t)
+    // 0 = mittel, 1 = groß: Rand läuft stetig weiter bis fast randlos, das Glas wird deckend
+    val u = if (quer) 0f else ((h - mittelPx) / (grossPx - mittelPx).coerceAtLeast(1f)).coerceIn(0f, 1f)
+    val seite = if (u > 0f) mische(BLATT_SEITE, GROSS_SEITE, u) else mische(FLACH_SEITE, BLATT_SEITE, t)
+    val abstandUnten = if (u > 0f) mische(blattUnten, GROSS_SEITE, u) else mische(flachUnten, blattUnten, t)
     val feld = mische(FLACH_FELD, BLATT_FELD, t)
     val innen = mische(FLACH_INNEN, BLATT_INNEN, t)
     val grabberOben = mische(FLACH_GRABBER_OBEN, BLATT_GRABBER_OBEN, t)
     zustand.oberkante = (abstandUnten + with(dichte) { h.toDp() } - unten).coerceAtLeast(0.dp)
     zustand.knopfAbstand = mische(18.dp, 16.dp, t)
+    // Knopfspalten blenden über mittel auf dem ersten Zehntel des Wegs nach groß aus
+    zustand.knoepfeSichtbar = (1f - u * 10f).coerceIn(0f, 1f)
+    // Groß deckend (iPhone: Karte scheint nicht durch), bis mittel getöntes Glas wie die Nennung
+    val toenung = run {
+        val basis = nennungToenung(dunkel)
+        val alpha = ((basis ushr 24) + ((0xFF - (basis ushr 24)) * u)).toInt().coerceIn(0, 255)
+        (alpha shl 24) or (basis and 0xFFFFFF)
+    }
 
     val ziehen = rememberDraggableState { d ->
         bereich.launch { zustand.hoehe.snapTo((zustand.hoehe.value - d).coerceIn(flachPx * 0.9f, grossPx * 1.03f)) }
@@ -200,7 +223,7 @@ fun Suchkarte(
             .padding(start = seite, end = if (quer) 0.dp else seite, bottom = abstandUnten)
             .then(if (quer) Modifier.width(QUER_BREITE) else Modifier.fillMaxWidth())
             .height(with(dichte) { h.toDp() })
-            .liGlasFlaeche(glas, form, LiGlas.GROSS, nennungToenung(dunkel), dunkel, frost = GLAS_FROST)
+            .liGlasFlaeche(glas, form, LiGlas.GROSS, toenung, dunkel, frost = GLAS_FROST)
             .draggable(
                 ziehen, Orientation.Vertical,
                 onDragStopped = { v ->
@@ -284,8 +307,9 @@ fun Suchkarte(
                     keyboardActions = KeyboardActions(onSearch = { fokusVerwalter.clearFocus() }),
                 )
             }
-            // ✕ rechts neben dem Feld in „groß“ (iPhone): Suche leeren, Tastatur zu, zurück auf flach
-            if (zustand.stufe == Stufe.GROSS) {
+            // ✕ rechts neben dem Feld nur bei aktiver Suche (iPhone; sonst steht dort Apples Profilbild, bei uns
+            // nichts): Suche leeren, Tastatur zu, zurück auf flach
+            if (zustand.stufe == Stufe.GROSS && (hatFokus || zustand.anfrage.isNotEmpty())) {
                 Box(
                     Modifier
                         .padding(start = 8.dp)
@@ -308,6 +332,90 @@ fun Suchkarte(
                     }
                 }
             }
+        }
+
+        // Treffer der Offline-Suche (3f4fa0a6) unter dem Feld, sobald etwas eingegeben ist
+        var treffer by remember { mutableStateOf<List<Treffer>>(emptyList()) }
+        LaunchedEffect(zustand.anfrage) {
+            if (zustand.anfrage.isBlank()) { treffer = emptyList(); return@LaunchedEffect }
+            delay(120) // beim schnellen Tippen nicht jede Taste suchen
+            val ort = nahe()
+            treffer = withContext(Dispatchers.IO) { suche.suchen(zustand.anfrage, ort) }
+        }
+        if (zustand.stufe != Stufe.FLACH && zustand.anfrage.isNotBlank()) {
+            val text = Color(if (dunkel) 0xFFFFFFFF else 0xFF000000)
+            val grau = Color(if (dunkel) 0xFF98989F else 0xFF6E6E73)
+            val linie = Color(if (dunkel) 0x33FFFFFF else 0x1F000000)
+            if (!suche.vorhanden) {
+                BasicText(
+                    "Suchdaten fehlen (karten/sh-suche.sqlite).",
+                    Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                    style = TextStyle(color = grau, fontSize = 15.sp),
+                )
+            } else if (treffer.isEmpty()) {
+                BasicText(
+                    "Keine Treffer",
+                    Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                    style = TextStyle(color = grau, fontSize = 15.sp),
+                )
+            }
+            LazyColumn(Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp)) {
+                items(treffer) { t ->
+                    val ort = nahe()
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                fokusVerwalter.clearFocus()
+                                waehlen(t)
+                                einrasten(Stufe.FLACH)
+                            }
+                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TrefferSymbol(t, dunkel)
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            BasicText(t.name, style = TextStyle(color = text, fontSize = 17.sp), maxLines = 1)
+                            BasicText(t.unterzeile, style = TextStyle(color = grau, fontSize = 13.sp), maxLines = 1)
+                        }
+                        if (ort != null) {
+                            val km = Suche.abstandKm(ort.first, ort.second, t.lat, t.lon)
+                            BasicText(
+                                if (km < 1) "${(km * 1000).toInt() / 10 * 10} m" else if (km < 10) "%.1f km".format(km) else "${km.toInt()} km",
+                                Modifier.padding(start = 8.dp),
+                                style = TextStyle(color = grau, fontSize = 13.sp),
+                            )
+                        }
+                    }
+                    Box(Modifier.padding(start = 64.dp).fillMaxWidth().height(0.5.dp).background(linie))
+                }
+            }
+        }
+    }
+}
+
+/** Runder Kreis mit Farbe je Art wie Apples Ortssymbole (vorläufig ohne Piktogramme). */
+@Composable
+private fun TrefferSymbol(t: Treffer, dunkel: Boolean) {
+    val farbe = when (t.art) {
+        "ort" -> Color(0xFF8E8E93)
+        "strasse", "adresse" -> Color(0xFF8E8E93)
+        else -> when (t.zusatz.substringBefore('|').substringBefore('=')) {
+            "amenity" -> Color(0xFFFF9500)
+            "shop" -> Color(0xFFFFCC00)
+            "tourism", "historic" -> Color(0xFFAF52DE)
+            "leisure", "natural", "sport" -> Color(0xFF34C759)
+            "railway", "public_transport", "aeroway" -> Color(0xFF007AFF)
+            "healthcare" -> Color(0xFFFF3B30)
+            else -> Color(0xFF8E8E93)
+        }
+    }
+    Box(Modifier.size(32.dp).background(farbe, CircleShape), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(12.dp)) {
+            if (t.art == "strasse" || t.art == "adresse") {
+                drawLine(Color.White, Offset(size.width * 0.3f, 0f), Offset(size.width * 0.1f, size.height), 2.dp.toPx())
+                drawLine(Color.White, Offset(size.width * 0.7f, 0f), Offset(size.width * 0.9f, size.height), 2.dp.toPx())
+            } else drawCircle(Color.White, size.minDimension / 2.6f)
         }
     }
 }

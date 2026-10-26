@@ -10,7 +10,7 @@ app/.cxx/
 *.pmtiles
 *.mbtiles
 *.osm.pbf
-werkzeuge/
+werkzeuge/*.jar
 daten/
 # Planetiler-Arbeitsordner
 data/
