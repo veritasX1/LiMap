@@ -50,8 +50,10 @@ public class LiMapZusatz implements Profile {
 
     @Override
     public List<OsmRelationInfo> preprocessOsmRelation(OsmElement.Relation r) {
-        if (r.hasTag("type", "route") && ROUTEN.contains(r.getString("route"))) {
-            return List.of(new Route(r.id(), r.getString("route"), r.getString("name"), r.getString("ref"),
+        // List.of(...).contains(null) wirft: Routen-Relationen ohne route-Tag (Planetiler-Lauf 26.10.: NPE)
+        String route = r.getString("route");
+        if (r.hasTag("type", "route") && route != null && ROUTEN.contains(route)) {
+            return List.of(new Route(r.id(), route, r.getString("name"), r.getString("ref"),
                 r.getString("network"), r.getString("colour")));
         }
         return null;
