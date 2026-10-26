@@ -10,3 +10,5 @@ app/.cxx/
 *.pmtiles
 *.mbtiles
 *.osm.pbf
+werkzeuge/
+daten/

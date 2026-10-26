@@ -1,0 +1,181 @@
+/*
+ * Copyright 2026, LiSoftware
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package io.github.veritasx1.limap
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Farben einer Kartendarstellung. Die Ebenen stehen nur einmal in [Stil.json]; eine neue Darstellung
+ * ist ein weiterer Farbsatz. Vorläufige Werte nach Apple Karten „Standard“, bis Michelles Recherche
+ * die gemessenen Farben liefert.
+ */
+data class Farbsatz(
+    val name: String,
+    val land: String,
+    val wasser: String,
+    val wald: String,
+    val gruen: String,
+    val acker: String,
+    val sand: String,
+    val wohngebiet: String,
+    val gewerbe: String,
+    val gebaeude: String,
+    val gebaeudeRand: String,
+    val autobahn: String,
+    val autobahnRand: String,
+    val hauptstrasse: String,
+    val strasse: String,
+    val strassenRand: String,
+    val weg: String,
+    val bahn: String,
+    val grenze: String,
+)
+
+object Stil {
+    val HELL = Farbsatz(
+        name = "Standard hell",
+        land = "#F5F2EB", wasser = "#A6D3F2", wald = "#CBE3BC", gruen = "#D3EAC4",
+        acker = "#F1EEE4", sand = "#F3EBD3", wohngebiet = "#EFEBE3", gewerbe = "#EDE7E5",
+        gebaeude = "#E6E2DA", gebaeudeRand = "#D9D4CB",
+        autobahn = "#F8D477", autobahnRand = "#E3B95B",
+        hauptstrasse = "#FFFFFF", strasse = "#FFFFFF", strassenRand = "#DCD8CF",
+        weg = "#D6D1C6", bahn = "#C4C0B8", grenze = "#B9A9C9",
+    )
+
+    val DUNKEL = Farbsatz(
+        name = "Standard dunkel",
+        land = "#2B2B2D", wasser = "#1F3346", wald = "#2D3A2C", gruen = "#2F3D2E",
+        acker = "#2E2E2C", sand = "#36332B", wohngebiet = "#313133", gewerbe = "#343236",
+        gebaeude = "#3A3A3D", gebaeudeRand = "#454549",
+        autobahn = "#8A7444", autobahnRand = "#6B5A35",
+        hauptstrasse = "#5B5B60", strasse = "#4A4A4F", strassenRand = "#3A3A3E",
+        weg = "#47474B", bahn = "#55555A", grenze = "#6E5F80",
+    )
+
+    /** Kamera und Kacheln auf die Testregion Schleswig-Holstein begrenzt (Olaf 26.10.). */
+    const val SUED = 53.35
+    const val NORD = 55.10
+    const val WEST = 7.85
+    const val OST = 11.35
+
+    /** Stil-JSON für Kacheln im OpenMapTiles-Schema (Planetiler) aus [pmtiles] (Dateipfad). */
+    fun json(f: Farbsatz, pmtiles: String): String {
+        val quelle = JSONObject()
+            .put("type", "vector")
+            .put("url", "pmtiles://file://$pmtiles")
+            .put("attribution", "© OpenStreetMap-Mitwirkende")
+        val ebenen = JSONArray()
+        fun ebene(id: String, typ: String, schicht: String?, filter: Any?, paint: JSONObject, layout: JSONObject? = null, minzoom: Int? = null) {
+            val e = JSONObject().put("id", id).put("type", typ).put("paint", paint)
+            if (schicht != null) e.put("source", "omt").put("source-layer", schicht)
+            if (filter != null) e.put("filter", filter)
+            if (layout != null) e.put("layout", layout)
+            if (minzoom != null) e.put("minzoom", minzoom)
+            ebenen.put(e)
+        }
+
+        ebene("hintergrund", "background", null, null, JSONObject().put("background-color", f.land))
+
+        // Flächen von unten nach oben
+        ebene("landnutzung-wohnen", "fill", "landuse", klasse("residential", "suburb", "neighbourhood"),
+            JSONObject().put("fill-color", f.wohngebiet))
+        ebene("landnutzung-gewerbe", "fill", "landuse", klasse("commercial", "industrial", "retail", "railway"),
+            JSONObject().put("fill-color", f.gewerbe))
+        ebene("landbedeckung-acker", "fill", "landcover", klasse("farmland"),
+            JSONObject().put("fill-color", f.acker))
+        ebene("landbedeckung-sand", "fill", "landcover", klasse("sand", "beach"),
+            JSONObject().put("fill-color", f.sand))
+        ebene("landbedeckung-gruen", "fill", "landcover", klasse("grass", "wetland"),
+            JSONObject().put("fill-color", f.gruen))
+        ebene("landbedeckung-wald", "fill", "landcover", klasse("wood"),
+            JSONObject().put("fill-color", f.wald))
+        ebene("park", "fill", "park", null, JSONObject().put("fill-color", f.gruen))
+        ebene("wasser", "fill", "water", null, JSONObject().put("fill-color", f.wasser))
+        ebene("gewaesser", "line", "waterway", null, JSONObject()
+            .put("line-color", f.wasser)
+            .put("line-width", zoomLinear(10 to 0.5, 18 to 6.0)))
+
+        ebene("gebaeude", "fill", "building", null, JSONObject()
+            .put("fill-color", f.gebaeude)
+            .put("fill-outline-color", f.gebaeudeRand), minzoom = 14)
+
+        // Straßen: erst alle Ränder, dann alle Füllungen, damit Kreuzungen ohne Naht bleiben
+        val tunnelNicht = JSONArray("""["!=", ["get", "brunnel"], "tunnel"]""")
+        ebene("wege", "line", "transportation", alle(klasse("path", "track"), tunnelNicht), JSONObject()
+            .put("line-color", f.weg)
+            .put("line-dasharray", JSONArray("[2, 1]"))
+            .put("line-width", zoomLinear(14 to 0.5, 18 to 2.0)), minzoom = 14)
+        ebene("bahn", "line", "transportation", alle(klasse("rail", "transit"), tunnelNicht), JSONObject()
+            .put("line-color", f.bahn)
+            .put("line-width", zoomLinear(10 to 0.6, 18 to 2.5)))
+        for ((stufe, klassen, breite) in STRASSEN) {
+            ebene("strasse-$stufe-rand", "line", "transportation", alle(klasse(*klassen), tunnelNicht), JSONObject()
+                .put("line-color", if (stufe == "autobahn") f.autobahnRand else f.strassenRand)
+                .put("line-width", zoomExp(breite.map { (z, b) -> z to b + 1.5 })), RUNDE_ENDEN)
+        }
+        for ((stufe, klassen, breite) in STRASSEN) {
+            val farbe = when (stufe) {
+                "autobahn" -> f.autobahn
+                "haupt" -> f.hauptstrasse
+                else -> f.strasse
+            }
+            ebene("strasse-$stufe", "line", "transportation", alle(klasse(*klassen), tunnelNicht), JSONObject()
+                .put("line-color", farbe)
+                .put("line-width", zoomExp(breite)), RUNDE_ENDEN)
+        }
+
+        ebene("grenze", "line", "boundary", JSONArray("""["<=", ["get", "admin_level"], 4]"""), JSONObject()
+            .put("line-color", f.grenze)
+            .put("line-dasharray", JSONArray("[3, 2]"))
+            .put("line-width", zoomLinear(5 to 0.8, 12 to 2.0)))
+
+        return JSONObject()
+            .put("version", 8)
+            .put("name", f.name)
+            .put("sources", JSONObject().put("omt", quelle))
+            .put("layers", ebenen)
+            .toString()
+    }
+
+    private val RUNDE_ENDEN = JSONObject().put("line-cap", "round").put("line-join", "round")
+
+    /** Klassen und Breite (Zoom → Pixel) je Straßenstufe, von unten nach oben gezeichnet. */
+    private val STRASSEN = listOf(
+        Triple("klein", arrayOf("minor", "service"), listOf(13 to 0.5, 18 to 12.0)),
+        Triple("mittel", arrayOf("secondary", "tertiary"), listOf(10 to 0.8, 18 to 16.0)),
+        Triple("haupt", arrayOf("primary", "trunk"), listOf(8 to 0.8, 18 to 20.0)),
+        Triple("autobahn", arrayOf("motorway"), listOf(6 to 1.0, 18 to 22.0)),
+    )
+
+    private fun klasse(vararg klassen: String) =
+        JSONArray().put("match").put(JSONArray().put("get").put("class"))
+            .put(JSONArray(klassen.toList())).put(true).put(false)
+
+    private fun alle(vararg teile: JSONArray) = JSONArray().put("all").apply { teile.forEach { put(it) } }
+
+    private fun zoomLinear(vararg stufen: Pair<Int, Double>) = zoom(JSONArray().put("linear"), stufen.toList())
+
+    private fun zoomExp(stufen: List<Pair<Int, Double>>) =
+        zoom(JSONArray().put("exponential").put(1.5), stufen)
+
+    private fun zoom(art: JSONArray, stufen: List<Pair<Int, Double>>) =
+        JSONArray().put("interpolate").put(art).put(JSONArray().put("zoom")).apply {
+            stufen.forEach { (z, w) -> put(z).put(w) }
+        }
+}

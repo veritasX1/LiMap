@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LiMap</string>
+    <string name="suchen">Suchen</string>
+    <string name="keine_karte">Noch keine Kartendaten. sh.pmtiles nach %1$s legen.</string>
+</resources>
