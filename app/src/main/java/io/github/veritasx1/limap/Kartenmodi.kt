@@ -43,6 +43,13 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -79,13 +86,48 @@ data class Kartenmodus(val id: String, val name: String, val hell: Farbsatz?, va
     fun farben(dunkelModus: Boolean) = (if (dunkelModus) dunkel else hell) ?: Stil.HELL
 }
 
+/** Eine Zeile im Kartenmodi-Blatt: Überschrift und waagerecht wischbare Stile (Olaf 26.10.). */
+data class Kategorie(val titel: String?, val modi: List<Kartenmodus>)
+
 object Kartenmodi {
-    val ALLE = listOf(
+    /** Die Apple-Reihe oben, ohne Überschrift. */
+    val APPLE = listOf(
         Kartenmodus("erkunden", "Erkunden", Stil.HELL, Stil.DUNKEL),
         Kartenmodus("fahren", "Fahren", Stil.FAHREN_HELL, Stil.FAHREN_DUNKEL),
         Kartenmodus("oepnv", "ÖPNV", Stil.OEPNV_HELL, Stil.OEPNV_DUNKEL),
         Kartenmodus("satellit", "Satellit", null, null),
     )
+
+    private fun folgt(id: String, name: String) = Kartenmodus(id, name, null, null)
+
+    /**
+     * Kategorien darunter (Olaf 26.10.: „nach unten blättern durch die kategorien und dann den entsprechenden stil
+     * nach rechts hin auswählen“). Ausgegraut = braucht noch Daten oder eigene Kachelschichten (Board-Karten).
+     */
+    val KATEGORIEN = listOf(
+        Kategorie(null, APPLE),
+        Kategorie("Themen", listOf(
+            Kartenmodus("schwarzplan", "Schwarzplan", Stil.SCHWARZPLAN, Stil.SCHWARZPLAN_DUNKEL),
+            Kartenmodus("nacht", "Nacht", Stil.NACHT, Stil.NACHT),
+            Kartenmodus("kontrast", "Kontrast", Stil.KONTRAST, Stil.KONTRAST_DUNKEL),
+            folgt("rad", "Rad"), folgt("wandern", "Wandern"), folgt("bahn", "Eisenbahn"),
+            folgt("gelaende", "Gelände"), folgt("ski", "Reiten & Co."),
+        )),
+        Kategorie("Wissenschaft", listOf(
+            folgt("geologie", "Geologie"), folgt("boden", "Boden"), folgt("watt", "Watt & Gezeiten"),
+            folgt("bevoelkerung", "Bevölkerung"), folgt("atlas", "Atlas"),
+        )),
+        Kategorie("Historisch", listOf(
+            folgt("portolan", "Portolan"), folgt("kupferstich", "Kupferstich"), folgt("mercator", "Mercator"),
+            folgt("generalstab", "Generalstab"), folgt("messtisch", "Messtischblatt"), folgt("tk25", "TK25 70er"),
+            folgt("schulatlas", "Schulatlas"), folgt("zeitreise", "Zeitreise"),
+        )),
+        Kategorie("Militärisch", listOf(folgt("mgrs", "MGRS-Gitter"), folgt("mtk50", "MTK 50"))),
+        Kategorie("Seekarte", listOf(folgt("int1", "INT 1"))),
+        Kategorie("Nachladen", listOf(folgt("nc", "Eigene Quellen"))),
+    )
+
+    val ALLE = KATEGORIEN.flatMap { it.modi }
 
     private const val SPEICHER = "limap"
     private const val SCHLUESSEL = "kartenmodus"
@@ -148,13 +190,31 @@ fun KartenmodiBlatt(
             )
             SchliessenKnopf(dunkel, glas, schliessen, Modifier.align(Alignment.BottomEnd).padding(end = SCHLIESSEN_RAND))
         }
-        Row(
-            Modifier.padding(start = KACHEL_INNEN, end = KACHEL_INNEN, top = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(KACHEL_ABSTAND),
+        // Senkrecht durch die Kategorien, waagerecht durch die Stile einer Kategorie; die letzte Kachel ist
+        // angeschnitten als Hinweis aufs Wischen (Olaf 26.10.)
+        Column(
+            Modifier
+                .heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.62f).dp)
+                .verticalScroll(rememberScrollState()),
         ) {
-            Kartenmodi.ALLE.forEach { modus ->
-                Kachel(modus, modus.id == gewaehlt.id, vorschauen[modus.id], text, grau, blau) {
-                    if (modus.verfuegbar) waehlen(modus)
+            Kartenmodi.KATEGORIEN.forEach { kategorie ->
+                if (kategorie.titel != null) {
+                    BasicText(
+                        kategorie.titel,
+                        Modifier.padding(start = KACHEL_INNEN + 4.dp, top = 18.dp, bottom = 2.dp),
+                        style = TextStyle(color = text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+                    )
+                }
+                LazyRow(
+                    Modifier.fillMaxWidth().padding(top = if (kategorie.titel == null) 12.dp else 6.dp),
+                    contentPadding = PaddingValues(start = KACHEL_INNEN, end = KACHEL_INNEN),
+                    horizontalArrangement = Arrangement.spacedBy(KACHEL_ABSTAND),
+                ) {
+                    items(kategorie.modi, key = { it.id }) { modus ->
+                        Kachel(modus, modus.id == gewaehlt.id, vorschauen[modus.id], text, grau, blau) {
+                            if (modus.verfuegbar) waehlen(modus)
+                        }
+                    }
                 }
             }
         }
@@ -187,7 +247,7 @@ private fun Kachel(
                 .size(KACHEL)
                 .liDruecken(form)
                 .clip(form)
-                .background(Color(0xFFD9D6CF)),
+                .background(Color(if (modus.verfuegbar || bild != null) 0xFFD9D6CF else 0x33808080)),
         ) {
             if (bild != null) {
                 Image(bild.asImageBitmap(), null, Modifier.size(KACHEL), contentScale = ContentScale.Crop,
@@ -237,7 +297,8 @@ private fun Vorschauen(kartenDatei: String, kamera: CameraPosition, dunkel: Bool
     DisposableEffect(dunkel) {
         val flach = CameraPosition.Builder().target(kamera.target ?: LatLng(54.3233, 10.1228))
             .zoom((kamera.zoom - 1.0).coerceAtLeast(6.0)).build()
-        val laeufe = Kartenmodi.ALLE.map { modus ->
+        // Vorschauen nur für verfügbare Modi und Satellit (Apple-Reihe); die übrigen ausgegrauten bleiben leer
+        val laeufe = Kartenmodi.ALLE.filter { it.verfuegbar || it in Kartenmodi.APPLE }.map { modus ->
             // Ausgegraute Modi zeigen die Karte im passenden Erscheinungsbild (Satellit stach dunkel hell heraus)
             val farben = if (modus.verfuegbar) modus.farben(dunkel) else if (dunkel) Stil.DUNKEL else Stil.HELL
             MapSnapshotter(

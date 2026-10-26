@@ -102,6 +102,47 @@ object Stil {
         name = "ÖPNV dunkel", autobahn = "#4A4A4F", autobahnRand = "#3D3D42", bahn = "#FF6B5E", bahnBreite = 2.2,
     )
 
+    /** „Schwarzplan“: Gebäude schwarz auf Weiß, alles andere fast weg (b10d210a). */
+    val SCHWARZPLAN = HELL.copy(
+        name = "Schwarzplan", land = "#FFFFFF", wasser = "#E6E6E6", wald = "#FFFFFF", gruen = "#FFFFFF", acker = "#FFFFFF",
+        sand = "#FFFFFF", wohngebiet = "#FFFFFF", gewerbe = "#FFFFFF", gebaeude = "#111111", gebaeudeRand = "#111111",
+        autobahn = "#FFFFFF", autobahnRand = "#D0D0D0", hauptstrasse = "#FFFFFF", strasse = "#FFFFFF", strassenRand = "#E0E0E0",
+        weg = "#EEEEEE", bahn = "#DDDDDD", grenze = "#CCCCCC", text = "#555555", textLeise = "#999999",
+        textHalo = "#FFFFFF", wasserText = "#999999",
+    )
+    val SCHWARZPLAN_DUNKEL = SCHWARZPLAN.copy(
+        name = "Schwarzplan dunkel", land = "#000000", wasser = "#1A1A1A", wald = "#000000", gruen = "#000000",
+        acker = "#000000", sand = "#000000", wohngebiet = "#000000", gewerbe = "#000000", gebaeude = "#F2F2F2",
+        gebaeudeRand = "#F2F2F2", autobahn = "#000000", autobahnRand = "#333333", hauptstrasse = "#000000",
+        strasse = "#000000", strassenRand = "#262626", weg = "#1A1A1A", bahn = "#222222", grenze = "#333333",
+        text = "#AAAAAA", textLeise = "#666666", textHalo = "#000000", wasserText = "#666666",
+    )
+
+    /** „Nacht“: sehr dunkel, rot-gedämpft für dunkel angepasste Augen (1199a10a). */
+    val NACHT = DUNKEL.copy(
+        name = "Nacht", land = "#0A0505", wasser = "#140808", wald = "#120707", gruen = "#120707", acker = "#0C0606",
+        sand = "#100707", wohngebiet = "#0E0606", gewerbe = "#0F0707", gebaeude = "#1A0A0A", gebaeudeRand = "#220C0C",
+        autobahn = "#5A1A14", autobahnRand = "#3A100C", hauptstrasse = "#3A1410", strasse = "#2A0E0B", strassenRand = "#1A0909",
+        weg = "#2A0E0B", bahn = "#2E100C", grenze = "#3A1410", text = "#B8443A", textLeise = "#7A2C26",
+        textHalo = "#0A0505", wasserText = "#7A2C26",
+    )
+
+    /** „Hoher Kontrast“: kräftige Linien, dunkle Schrift, große Unterschiede (1199a10a). */
+    val KONTRAST = HELL.copy(
+        name = "Hoher Kontrast", land = "#FFFFFF", wasser = "#5AA9E6", wald = "#7DBE6E", gruen = "#9CD38E",
+        acker = "#F4F1E4", wohngebiet = "#ECECEC", gewerbe = "#E0DCE6", gebaeude = "#BDBDBD", gebaeudeRand = "#4D4D4D",
+        autobahn = "#E6A100", autobahnRand = "#000000", hauptstrasse = "#FFD84D", strasse = "#FFFFFF", strassenRand = "#000000",
+        weg = "#6B4F2A", bahn = "#000000", grenze = "#6A1B9A", text = "#000000", textLeise = "#1A1A1A",
+        textHalo = "#FFFFFF", wasserText = "#00376B", bahnBreite = 1.5,
+    )
+    val KONTRAST_DUNKEL = KONTRAST.copy(
+        name = "Hoher Kontrast dunkel", land = "#000000", wasser = "#003D73", wald = "#0B3D0B", gruen = "#124A12",
+        acker = "#141414", wohngebiet = "#1A1A1A", gewerbe = "#1E1A24", gebaeude = "#4A4A4A", gebaeudeRand = "#D0D0D0",
+        autobahn = "#FFB300", autobahnRand = "#FFFFFF", hauptstrasse = "#FFE066", strasse = "#BDBDBD", strassenRand = "#FFFFFF",
+        weg = "#C8A46A", bahn = "#FFFFFF", grenze = "#CE93D8", text = "#FFFFFF", textLeise = "#E6E6E6",
+        textHalo = "#000000", wasserText = "#9AD0FF",
+    )
+
     /** Kamera und Kacheln auf die Testregion Schleswig-Holstein begrenzt (Olaf 26.10.). */
     const val SUED = 53.35
     const val NORD = 55.10
