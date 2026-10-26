@@ -20,10 +20,8 @@ package io.github.veritasx1.limap
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
-import android.graphics.ComposeShader
 import android.graphics.Matrix
 import android.graphics.Paint
-import android.graphics.PorterDuff
 import android.graphics.Shader
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -38,8 +36,9 @@ import kotlin.random.Random
 /**
  * Papier über der ganzen Karte als ein einziger Malvorgang (0.1.38): MapLibre kennt kein Multiplizieren, und je
  * Flächenart eine fill-pattern-Lage kostete an dichten Stellen bis 33 % zu späte Bilder (Michelle, Kiel z14,5).
- * Hier legt Compose die Struktur nach dem Kartenbild mit MULTIPLY darüber – zwei teilerfremde Kacheln (173 und
- * 523 dp: Sprenkel/Fasern und seltene große Flecken), die mit der Karte wandern und sich mitdrehen.
+ * Hier legt Compose die Struktur nach dem Kartenbild mit MULTIPLY darüber – eine 173-dp-Kachel mit Sprenkeln,
+ * Fasern und kleinen Wolken, die mit der Karte wandert und sich mitdreht. Die großen dunklen Flecken sind weg
+ * (Olaf 26.10.: „die dunklen papierflecken können wir weg lassen. die textur der elemente reicht aus“).
  */
 @Stable
 class PapierLage {
@@ -49,29 +48,21 @@ class PapierLage {
     var drehung by mutableFloatStateOf(0f)
 
     private var dichte = 0f
-    private var shader: ComposeShader? = null
     private var fein: BitmapShader? = null
-    private var grob: BitmapShader? = null
     private val matrix = Matrix()
     private val pinsel = Paint().apply { isFilterBitmap = true }
 
     fun shader(d: Float): Paint {
-        if (shader == null || dichte != d) {
+        if (fein == null || dichte != d) {
             dichte = d
             fein = BitmapShader(feinBild(d), Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
-            grob = BitmapShader(grobBild(d), Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
-            shader = ComposeShader(fein!!, grob!!, PorterDuff.Mode.MULTIPLY)
-            pinsel.shader = shader
+            pinsel.shader = fein
             pinsel.blendMode = android.graphics.BlendMode.MULTIPLY
         }
         matrix.reset()
         matrix.setRotate(drehung)
         matrix.postTranslate(x, y)
         fein!!.setLocalMatrix(matrix)
-        grob!!.setLocalMatrix(matrix)
-        // ComposeShader übernimmt die Matrizen der Kinder nur beim Erzeugen (API 33+ live); neu zusammensetzen
-        shader = ComposeShader(fein!!, grob!!, PorterDuff.Mode.MULTIPLY)
-        pinsel.shader = shader
         return pinsel
     }
 
@@ -101,26 +92,6 @@ class PapierLage {
         return b
     }
 
-    private fun grobBild(d: Float): Bitmap {
-        val n = (523 * d).toInt()
-        val b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
-        val c = Canvas(b)
-        c.drawColor(android.graphics.Color.WHITE)
-        val zufall = Random(1829)
-        val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        p.maskFilter = android.graphics.BlurMaskFilter(22 * d, android.graphics.BlurMaskFilter.Blur.NORMAL)
-        repeat(7) {
-            val cx = zufall.nextFloat() * n; val cy = zufall.nextFloat() * n
-            p.color = 0x146A4418
-            repeat(3 + zufall.nextInt(4)) {
-                val x = cx + (zufall.nextFloat() - 0.5f) * 60 * d
-                val y = cy + (zufall.nextFloat() - 0.5f) * 40 * d
-                val r = (12 + zufall.nextFloat() * 30) * d
-                for (dx in -1..1) for (dy in -1..1) c.drawCircle(x + dx * n, y + dy * n, r, p)
-            }
-        }
-        return b
-    }
 }
 
 /** Zeichnet das Papier über den Inhalt (die Karte), wenn [an]. */
