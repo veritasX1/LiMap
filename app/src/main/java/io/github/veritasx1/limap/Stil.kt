@@ -89,7 +89,9 @@ data class Farbsatz(
     val planquadrate: Boolean = false,
     /** Nur die durchsichtige Papierstruktur über allem, ohne fleckige Flächen (Offsetdruck: TK25, Schulatlas, Autokarte). */
     val papierUeber: Boolean = false,
-    /** Stadtteilnamen in gesperrten Versalien (Reiseführer). */
+    /** Äcker als Streifen in wechselndem Ocker (Biedermeier-Plan). */
+    val ackerStreifen: Boolean = false,
+    /** Stadtteilnamen in gesperrten Versalien (Reiseführer), mit [gesperrt] auch Gewässer (Biedermeier). */
     val gesperrteStadtteile: Boolean = false,
     /** Rumbenlinien einer Windrose wie auf Portolanen (32 Striche, Haupt-/Halb-/Viertelwinde schwarz/rot/grün). */
     val rumben: Boolean = false,
@@ -308,6 +310,22 @@ object Stil {
         schriftOrt = GARAMOND, schriftStadt = GARAMOND, schriftKursiv = FELL_KURSIV,
     )
 
+    /**
+     * Stadtplan um 1830, Biedermeier, handkoloriert, nach Bornemanns Bremen-Plan 1829 (gemeinfrei, 39df2810):
+     * gealtertes Papier, rosa Bebauung mit feinem Strich, Wallgrün dunkel mit Baumschlag, Fluss graublau mit
+     * Uferschraffur, Äcker in Ockerstreifen, weit gesperrte Namen. Rote Kirchen brauchen die Zusatzschicht.
+     */
+    val BIEDERMEIER = HELL.copy(
+        name = "Biedermeier 1830", route = "#1F5FBF", land = "#E6D7AC", wasser = "#A3AEB2", wald = "#6E7A3A", gruen = "#C9C48A",
+        park = "#7E8A48", acker = "#D9C38A", sand = "#E3D3A2", wohngebiet = "#E9C4B6", gewerbe = "#E3BBAE",
+        gebaeude = "#DFA9A0", gebaeudeRand = "#7A4A40",
+        autobahn = "#E6D7AC", autobahnRand = "#3A2E26", hauptstrasse = "#E6D7AC", strasse = "#E6D7AC", strassenRand = "#3A2E26",
+        weg = "#3A2E26", bahn = "#2A2018", grenze = "#8A3A3A", text = "#2A2018", textLeise = "#3A2E26", textHalo = "#E6D7AC",
+        wasserText = "#2A2018", papier = true, wasserSchraffur = true, uferLinie = "#4E5A60", waldMuster = true,
+        parkBaumschlag = true, ackerStreifen = true, gesperrteStadtteile = true,
+        schriftOrt = FELL, schriftStadt = FELL, schriftKursiv = FELL,
+    )
+
     /** Kamera und Kacheln auf die Testregion Schleswig-Holstein begrenzt (Olaf 26.10.). */
     const val SUED = 53.35
     const val NORD = 55.10
@@ -342,7 +360,7 @@ object Stil {
         if (!f.nurKueste) ebene("landnutzung-gewerbe", "fill", "landuse", klasse("commercial", "industrial", "retail", "railway"),
             JSONObject().put("fill-color", f.gewerbe))
         ebene("landbedeckung-acker", "fill", "landcover", klasse("farmland"),
-            JSONObject().put("fill-color", f.acker))
+            JSONObject().put("fill-color", f.acker).apply { if (f.ackerStreifen) put("fill-pattern", Muster.ACKER) })
         ebene("landbedeckung-sand", "fill", "landcover", klasse("sand", "beach"),
             JSONObject().put("fill-color", f.sand))
         ebene("landbedeckung-gruen", "fill", "landcover", klasse("grass", "wetland"),
@@ -378,6 +396,7 @@ object Stil {
         if (f.planquadrate) ebenen.put(planquadrate(quellen, f))
         if (f.rumben) ebenen.put(rumben(quellen))
         // Papier über allen Flächen, Wasser und Straßen (Olaf: „viele historische karten waren ja auch papier“)
+        if (f.papier) ebene("papier-flecken", "background", null, null, JSONObject().put("background-pattern", Muster.PAPIER_FLECKEN), null, null)
         if (f.papier || f.papierUeber) ebene("papier-ueber", "background", null, null, JSONObject().put("background-pattern", Muster.PAPIER_UEBER), null, null)
 
         // Beschriftung: Glyphen liegen in assets/schrift (Noto Sans, OFL), nichts aus dem Netz
@@ -475,6 +494,7 @@ object Stil {
             JSONObject().put("text-color", farbe).put("text-halo-color", f.textHalo).put("text-halo-width", 1.5),
         )
         schrift(f.wasserText, zoomLinear(8 to 11.0, 16 to 15.0), "Italic").let { (l, p) ->
+            if (f.gesperrteStadtteile && f.ackerStreifen) l.put("text-transform", "uppercase").put("text-letter-spacing", 0.8)
             ebene("name-wasser", "symbol", "water_name", null, p, l, null)
         }
         schrift(f.textLeise, zoomLinear(13 to 10.0, 18 to 14.0)).let { (l, p) ->

@@ -36,10 +36,20 @@ object Muster {
     const val WALD = "muster-wald"
     const val WIESE = "muster-wiese"
     const val PARK = "muster-park"
+    const val ACKER = "muster-acker"
     /** Durchsichtige Papierstruktur über allem (Olaf: „viele historische karten waren ja auch papier“). */
     const val PAPIER_UEBER = "muster-papier-ueber"
+    /** Große, seltene Flecken in eigener, großer Kachel. */
+    const val PAPIER_FLECKEN = "muster-papier-flecken"
 
-    private const val KACHEL_DP = 96
+    /**
+     * Kachelgrößen zueinander teilerfremd (Olaf 26.10.: „die dunklen flecken … wiederholen sich zu berechenbar“):
+     * Flächen 97 dp nur feines Rauschen, Überlage 173 dp Sprenkel und Fasern, große weiche Flecken allein in der
+     * 523-dp-Lage und dort selten – die Summe wiederholt sich erst nach 97·173·523 dp.
+     */
+    private const val KACHEL_DP = 97
+    private const val UEBER_DP = 173
+    private const val FLECKEN_DP = 523
 
     private fun farbe(hex: String) = android.graphics.Color.parseColor(hex)
 
@@ -52,6 +62,8 @@ object Muster {
     fun bilder(f: Farbsatz, dichte: Float): Map<String, Bitmap> = buildMap {
         if (f.papier) put(PAPIER, flaeche(f.land, f.papier, dichte))
         if (f.papier || f.papierUeber) put(PAPIER_UEBER, ueber(dichte))
+        if (f.papier) put(PAPIER_FLECKEN, flecken(dichte))
+        if (f.ackerStreifen) put(ACKER, acker(f, dichte))
         if (f.wasserSchraffur) put(SCHRAFFUR, schraffur(f, dichte))
         if (waldMuster(f)) put(WALD, flaeche(f.wald, f.papier, dichte).also { if (f.waldMuster) baeume(it, f, dichte) })
         if (wieseMuster(f)) put(WIESE, flaeche(f.gruen, f.papier, dichte).also { if (f.wieseMuster) bueschel(it, f, dichte) })
@@ -82,11 +94,11 @@ object Muster {
         fun kreis(x: Float, y: Float, r: Float) {
             for (dx in -1..1) for (dy in -1..1) c.drawCircle(x + dx * n, y + dy * n, r, p)
         }
-        // Wasserfarben-Flecken: wenige große, weiche, hell und dunkel
-        repeat(9) {
-            p.color = if (it % 2 == 0) 0x10603A10 else 0x14FFFFFF
-            p.maskFilter = android.graphics.BlurMaskFilter(10 * d, android.graphics.BlurMaskFilter.Blur.NORMAL)
-            kreis(zufall.nextFloat() * n, zufall.nextFloat() * n, (8 + zufall.nextFloat() * 14) * d)
+        // Nur kleinere, sehr weiche Wolken je Fläche; die großen Flecken liegen in der 523-dp-Lage
+        p.maskFilter = android.graphics.BlurMaskFilter(6 * d, android.graphics.BlurMaskFilter.Blur.NORMAL)
+        repeat(5) {
+            p.color = if (it % 2 == 0) 0x0A603A10 else 0x0EFFFFFF
+            kreis(zufall.nextFloat() * n, zufall.nextFloat() * n, (4 + zufall.nextFloat() * 6) * d)
         }
         p.maskFilter = null
         // feine Sprenkel
@@ -107,18 +119,12 @@ object Muster {
 
     /** Nur die Struktur, ohne Grund: weiche Flecken, Sprenkel, Fasern auf Durchsichtig – liegt über allen Flächen. */
     private fun ueber(d: Float): Bitmap {
-        val n = (128 * d).toInt()
+        val n = (UEBER_DP * d).toInt()
         val b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
         val c = Canvas(b)
         val zufall = Random(1900)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         fun kreis(x: Float, y: Float, r: Float) { for (dx in -1..1) for (dy in -1..1) c.drawCircle(x + dx * n, y + dy * n, r, p) }
-        p.maskFilter = android.graphics.BlurMaskFilter(14 * d, android.graphics.BlurMaskFilter.Blur.NORMAL)
-        repeat(12) {
-            p.color = if (it % 2 == 0) 0x12603A10 else 0x16FFFFF0
-            kreis(zufall.nextFloat() * n, zufall.nextFloat() * n, (10 + zufall.nextFloat() * 18) * d)
-        }
-        p.maskFilter = null
         repeat(n * n / 60) {
             p.color = if (zufall.nextBoolean()) 0x105A3A10 else 0x10FFFFFF
             kreis(zufall.nextFloat() * n, zufall.nextFloat() * n, (0.4f + zufall.nextFloat()) * d)
@@ -129,6 +135,47 @@ object Muster {
             val x = zufall.nextFloat() * n; val y = zufall.nextFloat() * n
             val ex = x + (zufall.nextFloat() - 0.5f) * 16 * d; val ey = y + (zufall.nextFloat() - 0.5f) * 4 * d
             for (dx in -1..1) for (dy in -1..1) c.drawLine(x + dx * n, y + dy * n, ex + dx * n, ey + dy * n, p)
+        }
+        return b
+    }
+
+    /** Ackerstreifen: drei Ockertöne in ungleich breiten Bändern, leicht schräg, auf Papierstruktur. */
+    private fun acker(f: Farbsatz, d: Float): Bitmap {
+        val b = flaeche(f.acker, f.papier, d)
+        val c = Canvas(b)
+        val n = b.width.toFloat()
+        val toene = intArrayOf(0x22B08A3A, 0x00000000, 0x1A6A5A20, 0x14FFFFFF)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        var y = 0f
+        var i = 0
+        val breiten = floatArrayOf(10f, 7f, 13f, 6f, 9f, 11f)
+        while (y < n) {
+            val h = breiten[i % breiten.size] * d
+            p.color = toene[i % toene.size]
+            c.drawRect(0f, y, n, (y + h).coerceAtMost(n), p)
+            y += h; i++
+        }
+        return b
+    }
+
+    /** Große, unregelmäßige Wasserflecken, selten, in der großen Kachel (nahtlos). */
+    private fun flecken(d: Float): Bitmap {
+        val n = (FLECKEN_DP * d).toInt()
+        val b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        val zufall = Random(1829)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.maskFilter = android.graphics.BlurMaskFilter(22 * d, android.graphics.BlurMaskFilter.Blur.NORMAL)
+        // Unregelmäßig: jeder Fleck aus mehreren versetzten Kreisen ungleicher Größe
+        repeat(7) { i ->
+            val cx = zufall.nextFloat() * n; val cy = zufall.nextFloat() * n
+            p.color = if (i % 3 == 0) 0x10FFFFF0 else 0x0F5A3410
+            repeat(3 + zufall.nextInt(4)) {
+                val x = cx + (zufall.nextFloat() - 0.5f) * 60 * d
+                val y = cy + (zufall.nextFloat() - 0.5f) * 40 * d
+                val r = (12 + zufall.nextFloat() * 30) * d
+                for (dx in -1..1) for (dy in -1..1) c.drawCircle(x + dx * n, y + dy * n, r, p)
+            }
         }
         return b
     }

@@ -129,6 +129,7 @@ object Kartenmodi {
             Kartenmodus("mercator", "Mercator", Stil.MERCATOR, Stil.MERCATOR),
             Kartenmodus("generalstab", "General\u00ADstab", Stil.GENERALSTAB, Stil.GENERALSTAB),
             Kartenmodus("messtisch", "Mess\u00ADtisch\u00ADblatt", Stil.MESSTISCHBLATT, Stil.MESSTISCHBLATT),
+            Kartenmodus("biedermeier", "Bieder\u00ADmeier 1830", Stil.BIEDERMEIER, Stil.BIEDERMEIER),
             Kartenmodus("reichsamt", "Reichsamt", Stil.REICHSAMT, Stil.REICHSAMT),
             Kartenmodus("reisefuehrer", "Reise\u00ADführer 1900", Stil.REISEFUEHRER, Stil.REISEFUEHRER),
             Kartenmodus("tk25", "TK25 70er", Stil.TK25_70, Stil.TK25_70),
