@@ -73,6 +73,13 @@ data class Farbsatz(
     val uferLinie: String? = null,
     /** Nur Küsten und Namen (Portolan): keine Straßen, Gebäude, Landnutzung. */
     val nurKueste: Boolean = false,
+    /**
+     * Farbe der Routenlinie in diesem Stil (Olaf 26.10.: „jeder stil muss navigierbar sein“) – muss sich vom
+     * Kolorit abheben, z. B. kein Rot auf Portolan-Rot. Navigation selbst folgt mit 216a2dc7.
+     */
+    val route: String = "#007AFF",
+    /** Rumbenlinien einer Windrose wie auf Portolanen (32 Striche, Haupt-/Halb-/Viertelwinde schwarz/rot/grün). */
+    val rumben: Boolean = false,
 )
 
 object Stil {
@@ -88,7 +95,7 @@ object Stil {
     )
 
     val DUNKEL = Farbsatz(
-        name = "Standard dunkel",
+        name = "Standard dunkel", route = "#0A84FF",
         land = "#2B2B2D", wasser = "#1F3346", wald = "#2D3A2C", gruen = "#2F3D2E",
         acker = "#2E2E2C", sand = "#36332B", wohngebiet = "#313133", gewerbe = "#343236",
         gebaeude = "#3A3A3D", gebaeudeRand = "#454549",
@@ -111,7 +118,7 @@ object Stil {
         autobahn = "#F08A3C", autobahnRand = "#C9652A", hauptstrasse = "#F9D776",
     )
     val FAHREN_DUNKEL = DUNKEL.copy(
-        name = "Fahren dunkel", land = "#242426", wald = "#283126", gruen = "#29332A",
+        name = "Fahren dunkel", route = "#0A84FF", land = "#242426", wald = "#283126", gruen = "#29332A",
         hauptstrasse = "#9C8441", strasse = "#55555B", autobahn = "#C2652E", autobahnRand = "#8E4A22",
     )
 
@@ -121,7 +128,7 @@ object Stil {
         bahn = "#D9453D", bahnBreite = 2.2,
     )
     val OEPNV_DUNKEL = DUNKEL.copy(
-        name = "ÖPNV dunkel", autobahn = "#4A4A4F", autobahnRand = "#3D3D42", bahn = "#FF6B5E", bahnBreite = 2.2,
+        name = "ÖPNV dunkel", route = "#0A84FF", autobahn = "#4A4A4F", autobahnRand = "#3D3D42", bahn = "#FF6B5E", bahnBreite = 2.2,
     )
 
     /** „Schwarzplan“: Gebäude schwarz auf Weiß, alles andere fast weg (b10d210a). */
@@ -135,7 +142,7 @@ object Stil {
         beschriftung = false, wohngebietBisZoom = 14.0, kraeftigesGlas = true,
     ).let { it.copy(wohngebiet = "#111111") }
     val SCHWARZPLAN_DUNKEL = SCHWARZPLAN.copy(
-        name = "Schwarzplan dunkel", land = "#000000", wasser = "#1A1A1A", wald = "#000000", gruen = "#000000",
+        name = "Schwarzplan dunkel", route = "#0A84FF", land = "#000000", wasser = "#1A1A1A", wald = "#000000", gruen = "#000000",
         acker = "#000000", sand = "#000000", wohngebiet = "#F2F2F2", gewerbe = "#000000", gebaeude = "#F2F2F2",
         gebaeudeRand = "#F2F2F2", autobahn = "#000000", autobahnRand = "#333333", hauptstrasse = "#000000",
         strasse = "#000000", strassenRand = "#262626", weg = "#1A1A1A", bahn = "#222222", grenze = "#333333",
@@ -144,7 +151,7 @@ object Stil {
 
     /** „Nacht“: sehr dunkel, rot-gedämpft für dunkel angepasste Augen (1199a10a). */
     val NACHT = DUNKEL.copy(
-        name = "Nacht", land = "#0A0505", wasser = "#140808", wald = "#120707", gruen = "#120707", acker = "#0C0606",
+        name = "Nacht", route = "#3FA7D6", land = "#0A0505", wasser = "#140808", wald = "#120707", gruen = "#120707", acker = "#0C0606",
         sand = "#100707", wohngebiet = "#0E0606", gewerbe = "#0F0707", gebaeude = "#1A0A0A", gebaeudeRand = "#220C0C",
         autobahn = "#5A1A14", autobahnRand = "#3A100C", hauptstrasse = "#3A1410", strasse = "#2A0E0B", strassenRand = "#1A0909",
         weg = "#2A0E0B", bahn = "#2E100C", grenze = "#3A1410", text = "#B8443A", textLeise = "#7A2C26",
@@ -153,14 +160,14 @@ object Stil {
 
     /** „Hoher Kontrast“: kräftige Linien, dunkle Schrift, große Unterschiede (1199a10a). */
     val KONTRAST = HELL.copy(
-        name = "Hoher Kontrast", land = "#FFFFFF", wasser = "#5AA9E6", wald = "#7DBE6E", gruen = "#9CD38E",
+        name = "Hoher Kontrast", route = "#0050C8", land = "#FFFFFF", wasser = "#5AA9E6", wald = "#7DBE6E", gruen = "#9CD38E",
         acker = "#F4F1E4", wohngebiet = "#ECECEC", gewerbe = "#E0DCE6", gebaeude = "#BDBDBD", gebaeudeRand = "#4D4D4D",
         autobahn = "#E6A100", autobahnRand = "#000000", hauptstrasse = "#FFD84D", strasse = "#FFFFFF", strassenRand = "#000000",
         weg = "#6B4F2A", bahn = "#000000", grenze = "#6A1B9A", text = "#000000", textLeise = "#1A1A1A",
         textHalo = "#FFFFFF", wasserText = "#00376B", bahnBreite = 1.5,
     )
     val KONTRAST_DUNKEL = KONTRAST.copy(
-        name = "Hoher Kontrast dunkel", land = "#000000", wasser = "#003D73", wald = "#0B3D0B", gruen = "#124A12",
+        name = "Hoher Kontrast dunkel", route = "#4DA3FF", land = "#000000", wasser = "#003D73", wald = "#0B3D0B", gruen = "#124A12",
         acker = "#141414", wohngebiet = "#1A1A1A", gewerbe = "#1E1A24", gebaeude = "#4A4A4A", gebaeudeRand = "#D0D0D0",
         autobahn = "#FFB300", autobahnRand = "#FFFFFF", hauptstrasse = "#FFE066", strasse = "#BDBDBD", strassenRand = "#FFFFFF",
         weg = "#C8A46A", bahn = "#FFFFFF", grenze = "#CE93D8", text = "#FFFFFF", textLeise = "#E6E6E6",
@@ -173,7 +180,7 @@ object Stil {
      * (5afa410c). Werte nach Anschauung, Abgleich mit einem gemeinfreien Blatt steht aus.
      */
     val MTK50 = HELL.copy(
-        name = "MTK 50", land = "#FFFFFF", wasser = "#9FC8E8", wald = "#B9DDA0", gruen = "#D3EBC2", acker = "#FFFFFF",
+        name = "MTK 50", route = "#FF6D00", land = "#FFFFFF", wasser = "#9FC8E8", wald = "#B9DDA0", gruen = "#D3EBC2", acker = "#FFFFFF",
         sand = "#F3E9C6", wohngebiet = "#F2C9C4", gewerbe = "#E8C7C9", gebaeude = "#2B2B2B", gebaeudeRand = "#000000",
         autobahn = "#E0362C", autobahnRand = "#000000", hauptstrasse = "#F7D23E", strasse = "#FFFFFF", strassenRand = "#000000",
         weg = "#000000", bahn = "#000000", grenze = "#7A3E9D", text = "#000000", textLeise = "#1A1A1A",
@@ -189,14 +196,15 @@ object Stil {
 
     /** Portolan (14.–16. Jh.): Pergament, nur Küsten und Namen, rot und schwarz. */
     val PORTOLAN = HELL.copy(
-        name = "Portolan", land = "#E9D6A8", wasser = "#EFE1BC", wald = "#E9D6A8", gruen = "#E9D6A8", acker = "#E9D6A8",
+        name = "Portolan", route = "#1F5FBF", land = "#E9D6A8", wasser = "#EFE1BC", wald = "#E9D6A8", gruen = "#E9D6A8", acker = "#E9D6A8",
         sand = "#E9D6A8", grenze = "#9A2A1E", text = "#8E1B12", textLeise = "#5A3A1A", textHalo = "#EFE1BC", wasserText = "#3B2A18",
         papier = true, uferLinie = "#4A2E14", nurKueste = true, schriftOrt = FELL_KURSIV, schriftStadt = FELL_KURSIV, schriftKursiv = FELL_KURSIV,
+        rumben = true,
     )
 
     /** Kupferstich (17./18. Jh.): einfarbig, Wasser waagerecht schraffiert, Wald gepunktet. */
     val KUPFERSTICH = HELL.copy(
-        name = "Kupferstich", land = "#F2ECDD", wasser = "#F2ECDD", wald = "#ECE5D2", gruen = "#F2ECDD", acker = "#F2ECDD",
+        name = "Kupferstich", route = "#C0392B", land = "#F2ECDD", wasser = "#F2ECDD", wald = "#ECE5D2", gruen = "#F2ECDD", acker = "#F2ECDD",
         sand = "#EEE6D0", wohngebiet = "#E7DFCB", gewerbe = "#E7DFCB", gebaeude = "#5A524A", gebaeudeRand = "#2F2A26",
         autobahn = "#F2ECDD", autobahnRand = "#2F2A26", hauptstrasse = "#F2ECDD", strasse = "#F2ECDD", strassenRand = "#2F2A26",
         weg = "#2F2A26", bahn = "#2F2A26", grenze = "#2F2A26", text = "#1E1A17", textLeise = "#3A332C", textHalo = "#F2ECDD",
@@ -206,7 +214,7 @@ object Stil {
 
     /** Mercator-Atlas (16. Jh.): handkoloriert, Grenzen als Farbbänder. */
     val MERCATOR = HELL.copy(
-        name = "Mercator", land = "#F0E3BE", wasser = "#CFDFCF", wald = "#CADBA4", gruen = "#DCE5B8", acker = "#F0E3BE",
+        name = "Mercator", route = "#1F5FBF", land = "#F0E3BE", wasser = "#CFDFCF", wald = "#CADBA4", gruen = "#DCE5B8", acker = "#F0E3BE",
         wohngebiet = "#E6CFA8", gewerbe = "#E6CFA8", gebaeude = "#B39672", gebaeudeRand = "#6B5034",
         autobahn = "#E6CFA8", autobahnRand = "#6B5034", hauptstrasse = "#F0E3BE", strasse = "#F0E3BE", strassenRand = "#8A6C4A",
         weg = "#8A6C4A", bahn = "#6B5034", grenze = "#B5527A", text = "#2B2118", textLeise = "#4A3A28", textHalo = "#F0E3BE",
@@ -216,7 +224,7 @@ object Stil {
 
     /** Preußische Generalstabskarte (19. Jh.): schwarzer Stich, Fraktur. */
     val GENERALSTAB = HELL.copy(
-        name = "Generalstab", land = "#F7F3EA", wasser = "#F7F3EA", wald = "#F7F3EA", gruen = "#F7F3EA", acker = "#F7F3EA",
+        name = "Generalstab", route = "#D32F2F", land = "#F7F3EA", wasser = "#F7F3EA", wald = "#F7F3EA", gruen = "#F7F3EA", acker = "#F7F3EA",
         sand = "#F2EDE0", wohngebiet = "#EDE7DA", gewerbe = "#EDE7DA", gebaeude = "#1B1B1B", gebaeudeRand = "#1B1B1B",
         autobahn = "#F7F3EA", autobahnRand = "#1B1B1B", hauptstrasse = "#F7F3EA", strasse = "#F7F3EA", strassenRand = "#1B1B1B",
         weg = "#1B1B1B", bahn = "#1B1B1B", grenze = "#1B1B1B", text = "#111111", textLeise = "#222222", textHalo = "#F7F3EA",
@@ -226,7 +234,7 @@ object Stil {
 
     /** Messtischblatt (TK25 um 1900): schwarze Zeichnung, Gewässer blau, Wald mit Baumsignatur. */
     val MESSTISCHBLATT = HELL.copy(
-        name = "Messtischblatt", land = "#FBF7EC", wasser = "#DCE9F2", wald = "#FBF7EC", gruen = "#FBF7EC", acker = "#FBF7EC",
+        name = "Messtischblatt", route = "#D32F2F", land = "#FBF7EC", wasser = "#DCE9F2", wald = "#FBF7EC", gruen = "#FBF7EC", acker = "#FBF7EC",
         sand = "#F6EFDC", wohngebiet = "#F1EBDD", gewerbe = "#F1EBDD", gebaeude = "#3A3A3A", gebaeudeRand = "#111111",
         autobahn = "#FBF7EC", autobahnRand = "#111111", hauptstrasse = "#FBF7EC", strasse = "#FBF7EC", strassenRand = "#111111",
         weg = "#111111", bahn = "#111111", grenze = "#111111", text = "#111111", textLeise = "#222222", textHalo = "#FBF7EC",
@@ -236,7 +244,7 @@ object Stil {
 
     /** TK25 der 1970er: Wald grün, Gewässer blau, Häuser rotbraun, Straßen rot/gelb mit schwarzem Rand. */
     val TK25_70 = HELL.copy(
-        name = "TK25 70er", land = "#FFFFFF", wasser = "#A8D4F0", wald = "#C6E2B3", gruen = "#DDEFD0", acker = "#FFFFFF",
+        name = "TK25 70er", route = "#8E24AA", land = "#FFFFFF", wasser = "#A8D4F0", wald = "#C6E2B3", gruen = "#DDEFD0", acker = "#FFFFFF",
         sand = "#F4EBC9", wohngebiet = "#F4E0D8", gewerbe = "#EAD7D6", gebaeude = "#A5523C", gebaeudeRand = "#6E2E1F",
         autobahn = "#D9232A", autobahnRand = "#000000", hauptstrasse = "#F7C948", strasse = "#FFFFFF", strassenRand = "#333333",
         weg = "#333333", bahn = "#000000", grenze = "#7A3E9D", text = "#111111", textLeise = "#222222", textHalo = "#FFFFFF",
@@ -245,7 +253,7 @@ object Stil {
 
     /** Schulatlas: physische Farben, Orte rot, kräftig. */
     val SCHULATLAS = HELL.copy(
-        name = "Schulatlas", land = "#BFDDA0", wasser = "#9CCBEB", wald = "#9FCB86", gruen = "#B5D896", acker = "#C7E1AA",
+        name = "Schulatlas", route = "#0040D0", land = "#BFDDA0", wasser = "#9CCBEB", wald = "#9FCB86", gruen = "#B5D896", acker = "#C7E1AA",
         sand = "#E9DCA5", wohngebiet = "#E07C6B", gewerbe = "#D9897A", gebaeude = "#B85A4B", gebaeudeRand = "#7E3A30",
         autobahn = "#C0392B", autobahnRand = "#7E2219", hauptstrasse = "#E67E22", strasse = "#FFFFFF", strassenRand = "#7A7A7A",
         weg = "#7A7A7A", bahn = "#333333", grenze = "#7A3E9D", text = "#1A1A1A", textLeise = "#333333", textHalo = "#FFFFFF",
@@ -254,11 +262,29 @@ object Stil {
 
     /** Autokarte (60er/70er): Autobahn blau, Bundesstraßen rot, Landstraßen gelb. */
     val AUTOKARTE = HELL.copy(
-        name = "Autokarte", land = "#FFFDF4", wasser = "#B7DDF5", wald = "#D8ECCB", gruen = "#E3F1D8", acker = "#FFFDF4",
+        name = "Autokarte", route = "#8E24AA", land = "#FFFDF4", wasser = "#B7DDF5", wald = "#D8ECCB", gruen = "#E3F1D8", acker = "#FFFDF4",
         wohngebiet = "#F6E7D2", gewerbe = "#EFDDD0", gebaeude = "#E4D2BE", gebaeudeRand = "#C7B29A",
         autobahn = "#2A62B8", autobahnRand = "#123E7A", hauptstrasse = "#E2332B", strasse = "#F6D23B", strassenRand = "#6B5A20",
         weg = "#9A8A6A", bahn = "#444444", grenze = "#7A3E9D", text = "#222222", textLeise = "#333333", textHalo = "#FFFFFF",
         wasserText = "#1D5FA8",
+    )
+
+    /** Karte des Deutschen Reiches 1:100 000 (Reichsamt für Landesaufnahme, um 1930): Wald grün, Gewässer blau, Straßen braun/rot. */
+    val REICHSAMT = HELL.copy(
+        name = "Reichsamt", route = "#7B1FA2", land = "#FAF6EA", wasser = "#BFDCEE", wald = "#CFE3B4", gruen = "#E2EDCF", acker = "#FAF6EA",
+        sand = "#F2E8C8", wohngebiet = "#F0E2D6", gewerbe = "#EADCD2", gebaeude = "#4A3A32", gebaeudeRand = "#2A1E18",
+        autobahn = "#C0392B", autobahnRand = "#3A2A20", hauptstrasse = "#D9A35A", strasse = "#FAF6EA", strassenRand = "#3A2A20",
+        weg = "#3A2A20", bahn = "#111111", grenze = "#7A3E9D", text = "#111111", textLeise = "#2A2A2A", textHalo = "#FAF6EA",
+        wasserText = "#1F5E99", papier = true, uferLinie = "#2E6DA4", schriftOrt = GARAMOND, schriftStadt = FRAKTUR, schriftKursiv = GARAMOND,
+    )
+
+    /** Reiseführer-Stadtplan um 1900 (Baedeker-Art): Pastell, Häuserblöcke rosa, Parks grün, Antiqua. */
+    val REISEFUEHRER = HELL.copy(
+        name = "Reiseführer 1900", route = "#1F5FBF", land = "#FBF5E6", wasser = "#B9D9EE", wald = "#C9E2B0", gruen = "#D3E9BE", acker = "#FBF5E6",
+        sand = "#F2E8C8", wohngebiet = "#F3D7CF", gewerbe = "#EFD3CB", gebaeude = "#E3A9A0", gebaeudeRand = "#8A4A40",
+        autobahn = "#FBF5E6", autobahnRand = "#5A4A40", hauptstrasse = "#FFFFFF", strasse = "#FFFFFF", strassenRand = "#7A6A60",
+        weg = "#7A6A60", bahn = "#222222", grenze = "#7A3E9D", text = "#2A1E18", textLeise = "#3A2E28", textHalo = "#FBF5E6",
+        wasserText = "#1F5E99", papier = true, uferLinie = "#3A7FB5", schriftOrt = GARAMOND, schriftStadt = GARAMOND, schriftKursiv = FELL_KURSIV,
     )
 
     /** Kamera und Kacheln auf die Testregion Schleswig-Holstein begrenzt (Olaf 26.10.). */
@@ -274,6 +300,7 @@ object Stil {
             .put("url", "pmtiles://file://$pmtiles")
             .put("attribution", NAMENSNENNUNG)
         val ebenen = JSONArray()
+        val quellen = JSONObject().put("omt", quelle)
         fun ebene(id: String, typ: String, schicht: String?, filter: Any?, paint: JSONObject, layout: JSONObject? = null, minzoom: Int? = null) {
             val e = JSONObject().put("id", id).put("type", typ).put("paint", paint)
             if (schicht != null) e.put("source", "omt").put("source-layer", schicht)
@@ -323,6 +350,8 @@ object Stil {
             .put("line-dasharray", JSONArray("[3, 2]"))
             .put("line-width", zoomLinear(5 to 0.8, 12 to 2.0)))
 
+        if (f.rumben) ebenen.put(rumben(quellen))
+
         // Beschriftung: Glyphen liegen in assets/schrift (Noto Sans, OFL), nichts aus dem Netz
         if (f.beschriftung) beschriften(f, ::ebene)
 
@@ -330,9 +359,30 @@ object Stil {
             .put("version", 8)
             .put("glyphs", "asset://schrift/{fontstack}/{range}.pbf")
             .put("name", f.name)
-            .put("sources", JSONObject().put("omt", quelle))
+            .put("sources", quellen)
             .put("layers", ebenen)
             .toString()
+    }
+
+    /** Windrose über der Kieler Förde, 32 Rumben bis über SH hinaus, als eingebettete GeoJSON-Quelle. */
+    private fun rumben(quellen: JSONObject): JSONObject {
+        val mitte = 54.45 to 10.0
+        val features = JSONArray()
+        for (i in 0 until 32) {
+            val w = Math.toRadians(i * 11.25)
+            // Länge ≈ 3° in Breite; Längengrade mit cos φ gestreckt
+            val ende = (mitte.first + 3.0 * kotlin.math.cos(w)) to (mitte.second + 3.0 * kotlin.math.sin(w) / kotlin.math.cos(Math.toRadians(mitte.first)))
+            val art = if (i % 4 == 0) "haupt" else if (i % 2 == 0) "halb" else "viertel"
+            features.put(JSONObject().put("type", "Feature").put("properties", JSONObject().put("art", art))
+                .put("geometry", JSONObject().put("type", "LineString").put("coordinates",
+                    JSONArray().put(JSONArray().put(mitte.second).put(mitte.first)).put(JSONArray().put(ende.second).put(ende.first)))))
+        }
+        quellen.put("rumben", JSONObject().put("type", "geojson").put("data", JSONObject().put("type", "FeatureCollection").put("features", features)))
+        return JSONObject().put("id", "rumben").put("type", "line").put("source", "rumben")
+            .put("paint", JSONObject()
+                .put("line-color", JSONArray("""["match", ["get", "art"], "haupt", "#2A1A0E", "halb", "#9A2A1E", "#2E6B3A"]"""))
+                .put("line-width", JSONArray("""["match", ["get", "art"], "haupt", 1.0, 0.7]"""))
+                .put("line-opacity", 0.55))
     }
 
     private fun strassen(

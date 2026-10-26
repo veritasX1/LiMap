@@ -74,7 +74,6 @@ import li.material.liDruecken
 import li.material.liGlasFlaeche
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
-import org.maplibre.android.maps.Style
 import org.maplibre.android.snapshotter.MapSnapshotter
 
 /**
@@ -130,6 +129,8 @@ object Kartenmodi {
             Kartenmodus("mercator", "Mercator", Stil.MERCATOR, Stil.MERCATOR),
             Kartenmodus("generalstab", "General\u00ADstab", Stil.GENERALSTAB, Stil.GENERALSTAB),
             Kartenmodus("messtisch", "Mess\u00ADtisch\u00ADblatt", Stil.MESSTISCHBLATT, Stil.MESSTISCHBLATT),
+            Kartenmodus("reichsamt", "Reichsamt", Stil.REICHSAMT, Stil.REICHSAMT),
+            Kartenmodus("reisefuehrer", "Reise\u00ADführer 1900", Stil.REISEFUEHRER, Stil.REISEFUEHRER),
             Kartenmodus("tk25", "TK25 70er", Stil.TK25_70, Stil.TK25_70),
             Kartenmodus("schulatlas", "Schulatlas", Stil.SCHULATLAS, Stil.SCHULATLAS),
             Kartenmodus("autokarte", "Autokarte", Stil.AUTOKARTE, Stil.AUTOKARTE),
@@ -327,11 +328,15 @@ private fun Vorschauen(kartenDatei: String, kamera: CameraPosition, dunkel: Bool
             MapSnapshotter(
                 context,
                 MapSnapshotter.Options(KACHEL.value.toInt(), KACHEL.value.toInt())
-                    .withStyleBuilder(Muster.mitBildern(Style.Builder().fromJson(Stil.json(farben, kartenDatei)), farben, dichte))
+                    .withStyleJson(Stil.json(farben, kartenDatei))
                     .withCameraPosition(flach)
                     .withPixelRatio(dichte)
                     .apply { showLogo = false; showAttribution = false },
-            ).also { s -> s.start({ bild -> bilder[modus.id] = bild.bitmap }) }
+            ).also { s ->
+                // Muster erst nach dem Erzeugen geben (siehe Muster.mitBildern)
+                Muster.bilder(farben, dichte).forEach { (id, b) -> s.addImage(id, b, false) }
+                s.start({ bild -> bilder[modus.id] = bild.bitmap })
+            }
         }
         onDispose { laeufe.forEach { it.cancel() } }
     }

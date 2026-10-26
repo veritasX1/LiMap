@@ -34,11 +34,20 @@ object Muster {
 
     private fun farbe(hex: String) = android.graphics.Color.parseColor(hex)
 
-    /** Stil-Bauer mit den Mustern, die [f] braucht (für setStyle und MapSnapshotter). */
+    /** Die Muster, die [f] braucht. */
+    fun bilder(f: Farbsatz, dichte: Float): Map<String, Bitmap> = buildMap {
+        if (f.papier) put(PAPIER, papier(f, dichte))
+        if (f.wasserSchraffur) put(SCHRAFFUR, schraffur(f, dichte))
+        if (f.waldMuster) put(BAEUME, baeume(f, dichte))
+    }
+
+    /**
+     * Stil-Bauer mit den Mustern für [org.maplibre.android.maps.MapLibreMap.setStyle]. Nicht für den MapSnapshotter:
+     * Dort fügt MapLibre Builder-Bilder schon im Konstruktor ein, bevor das native Gegenstück steht – Absturz
+     * „invalid native peer“ (0.1.33). Beim Snapshotter die Bilder nach dem Erzeugen mit addImage geben.
+     */
     fun mitBildern(builder: Style.Builder, f: Farbsatz, dichte: Float): Style.Builder {
-        if (f.papier) builder.withImage(PAPIER, papier(f, dichte))
-        if (f.wasserSchraffur) builder.withImage(SCHRAFFUR, schraffur(f, dichte))
-        if (f.waldMuster) builder.withImage(BAEUME, baeume(f, dichte))
+        bilder(f, dichte).forEach { (id, b) -> builder.withImage(id, b) }
         return builder
     }
 
