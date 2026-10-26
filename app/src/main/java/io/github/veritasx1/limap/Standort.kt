@@ -303,17 +303,17 @@ fun KartenKapsel(
                 .then(if (kartenmodus != null) Modifier.clickable { kartenmodus() } else Modifier),
             contentAlignment = Alignment.Center,
         ) {
-            // Gefaltete Karte wie SF Symbols „map“
+            // Gefaltete Karte gefüllt wie SF Symbols „map.fill“ (iPhone): drei Felder mit schmalen Falzfugen
             Canvas(Modifier.size(22.dp)) {
                 val s = size.minDimension / 24f
-                val umriss = Path().apply {
-                    moveTo(3f * s, 6f * s); lineTo(9f * s, 3.5f * s); lineTo(15f * s, 6f * s); lineTo(21f * s, 3.5f * s)
-                    lineTo(21f * s, 18f * s); lineTo(15f * s, 20.5f * s); lineTo(9f * s, 18f * s); lineTo(3f * s, 20.5f * s); close()
+                val fuge = 0.8f * s
+                fun feld(x0: Float, x1: Float, obenL: Float, obenR: Float) = Path().apply {
+                    moveTo(x0 * s, obenL * s); lineTo(x1 * s, obenR * s)
+                    lineTo(x1 * s, (obenR + 14.5f) * s); lineTo(x0 * s, (obenL + 14.5f) * s); close()
                 }
-                val strich = Stroke(width = 1.7f * s, join = StrokeJoin.Round)
-                drawPath(umriss, farbe, style = strich)
-                drawLine(farbe, androidx.compose.ui.geometry.Offset(9f * s, 3.5f * s), androidx.compose.ui.geometry.Offset(9f * s, 18f * s), 1.7f * s)
-                drawLine(farbe, androidx.compose.ui.geometry.Offset(15f * s, 6f * s), androidx.compose.ui.geometry.Offset(15f * s, 20.5f * s), 1.7f * s)
+                drawPath(feld(2.5f, 9f - fuge / s, 6f, 3.5f), farbe)
+                drawPath(feld(9f + fuge / s, 15f - fuge / s, 3.5f, 6f), farbe)
+                drawPath(feld(15f + fuge / s, 21.5f, 6f, 3.5f), farbe)
             }
         }
         StandortKnopf(karte, stil, dunkel, Modifier.align(Alignment.BottomCenter))

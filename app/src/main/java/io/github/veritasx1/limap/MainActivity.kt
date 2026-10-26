@@ -49,6 +49,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import li.material.LiErscheinen
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.graphics.Color
@@ -102,6 +111,8 @@ private fun LiMapOberflaeche() {
     var neigung by remember { mutableStateOf(0.0) }
     // Alle Glasflächen brechen die lebende Karte (Olaf 26.10.: „liquid glass, genau wie bei allen anderen elementen“)
     val glas = rememberLiGlasQuelle()
+    var modus by remember { mutableStateOf(Kartenmodi.gespeichert(context)) }
+    var modiOffen by rememberSaveable { mutableStateOf(false) }
     val toenung = glasToenung(dunkel)
     // Breite, Länge, Zoom, Richtung, Neigung – übersteht Neuaufbau und Prozessende (355fc1f3)
     val kamera = rememberSaveable { doubleArrayOf(54.3233, 10.1228, 11.0, 0.0, 0.0) }
@@ -113,9 +124,9 @@ private fun LiMapOberflaeche() {
         // Statusleiste auf Glas statt mitten in der Beschriftung (c40e0725): Leistenhöhe plus 6 dp
         StatusleistenGlas(glas, toenung, dunkel, Modifier.align(Alignment.TopCenter))
 
-        LaunchedEffect(karte, dunkel) {
+        LaunchedEffect(karte, dunkel, modus) {
             val k = karte ?: return@LaunchedEffect
-            val farben = if (dunkel) Stil.DUNKEL else Stil.HELL
+            val farben = modus.farben(dunkel)
             k.setStyle(Style.Builder().fromJson(Stil.json(farben, datei.absolutePath))) { geladen ->
                 stil = geladen
                 // War der Standort schon erlaubt, gleich anzeigen (ohne Kamera zu bewegen)
@@ -136,7 +147,8 @@ private fun LiMapOberflaeche() {
         // Suchkarte, 22 dp vom Rand; links runde Knöpfe (Kompass, 2D/3D; Umsehen folgt mit Panoramax),
         // rechts die Kapsel aus Kartenmodus und Standort. Unterkanten bündig.
         val ueberSuche = SUCHE_UNTEN + SUCHE_HOEHE + KNOPF_UEBER_KARTE
-        Column(
+        // Solange die Kartenmodi offen sind, blendet Apple die Knopfspalten aus
+        if (!modiOffen) Column(
             Modifier.align(Alignment.BottomStart)
                 .navigationBarsPadding()
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))
@@ -146,8 +158,8 @@ private fun LiMapOberflaeche() {
             KompassKnopf(karte, richtung, dunkel, glas)
             DreiDKnopf(karte, zoom, neigung, dunkel, glas)
         }
-        KartenKapsel(
-            karte, stil, dunkel, glas, kartenmodus = null,
+        if (!modiOffen) KartenKapsel(
+            karte, stil, dunkel, glas, kartenmodus = { modiOffen = true },
             modifier = Modifier.align(Alignment.BottomEnd)
                 .navigationBarsPadding()
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End))
@@ -171,7 +183,7 @@ private fun LiMapOberflaeche() {
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
                 .padding(start = KNOPF_RAND + KNOPF + 8.dp, end = KNOPF_RAND + KNOPF + 8.dp, bottom = SUCHE_UNTEN + SUCHE_HOEHE + 10.dp)
-                .liGlasFlaeche(glas, RoundedCornerShape(50), LiGlas.KLEIN, toenung, dunkel, frost = GLAS_FROST)
+                .liGlasFlaeche(glas, RoundedCornerShape(50), LiGlas.KLEIN, nennungToenung(dunkel), dunkel, frost = GLAS_FROST)
                 .padding(horizontal = 6.dp, vertical = 2.dp),
             style = TextStyle(fontSize = 11.sp, color = Color(if (dunkel) 0xFFA1A1A8 else 0xFF6E6E73)),
         )
@@ -188,11 +200,33 @@ private fun LiMapOberflaeche() {
                 .liGlasFlaeche(glas, RoundedCornerShape(26.dp), LiGlas.REGULAR, toenung, dunkel, frost = GLAS_FROST),
             contentAlignment = Alignment.CenterStart,
         ) {
-            BasicText(
-                stringResource(R.string.suchen),
-                Modifier.padding(horizontal = 20.dp),
-                style = TextStyle(color = Color(if (dunkel) 0x99EBEBF5 else 0x993C3C43), fontSize = 17.sp),
-            )
+            // Nur eine graue Lupe, kein Platzhaltertext (Olaf 26.10., bf5cf778); Beschreibung für Bedienungshilfen
+            val suchen = stringResource(R.string.suchen)
+            val grau = Color(if (dunkel) 0x99EBEBF5 else 0x993C3C43)
+            Canvas(Modifier.padding(start = 16.dp).size(20.dp).semantics { contentDescription = suchen }) {
+                val r = size.minDimension * 0.34f
+                val m = Offset(r + 1.5.dp.toPx(), r + 1.5.dp.toPx())
+                val b = 2.2.dp.toPx()
+                drawCircle(grau, r, m, style = Stroke(b))
+                val d = r * 0.7071f
+                drawLine(grau, Offset(m.x + d, m.y + d), Offset(size.width - 1.dp.toPx(), size.height - 1.dp.toPx()), b, StrokeCap.Round)
+            }
+        }
+
+        // Kartenmodi als schwebendes Glasblatt (c5c94920); Tipp auf die Karte daneben schließt es
+        LiErscheinen(modiOffen) {
+            Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null) { modiOffen = false }) {
+                KartenmodiBlatt(
+                    gewaehlt = modus,
+                    dunkel = dunkel,
+                    glas = glas,
+                    kartenDatei = datei.absolutePath,
+                    kamera = karte?.cameraPosition ?: CameraPosition.Builder().target(LatLng(kamera[0], kamera[1])).zoom(kamera[2]).build(),
+                    waehlen = { neu -> modus = neu; Kartenmodi.speichern(context, neu) },
+                    schliessen = { modiOffen = false },
+                    modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+                )
+            }
         }
     }
 }
@@ -261,7 +295,10 @@ val GLAS_FROST = 0.dp
  * Tönung aller Glasflächen über der Karte: heller bzw. dunkler als „normal“ aus dem Glasvergleich (0x66FFFFFF /
  * 0x38000000), damit Namen darunter nur blass durchscheinen (c40e0725, Olaf 26.10.).
  */
-fun glasToenung(dunkel: Boolean): Int = if (dunkel) 0x5C000000 else 0x8CFFFFFF.toInt()
+fun glasToenung(dunkel: Boolean): Int = if (dunkel) 0x96000000.toInt() else 0x8CFFFFFF.toInt()
+
+/** Nennungskapsel: kräftiger getönt, damit Ortsnamen dahinter nicht als Schatten lesbar sind (Flintbek, 0.1.10). */
+fun nennungToenung(dunkel: Boolean): Int = if (dunkel) 0xC8000000.toInt() else 0xC8FFFFFF.toInt()
 
 /** Suchfeld unten (vorläufig bis zur Suchkarte bf5cf778): Abstand zum unteren Rand und Höhe. */
 private val SUCHE_UNTEN = 12.dp

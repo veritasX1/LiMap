@@ -49,6 +49,8 @@ data class Farbsatz(
     val textLeise: String,
     val textHalo: String,
     val wasserText: String,
+    /** Breite der Bahnlinien als Vielfaches (ÖPNV hebt sie hervor). */
+    val bahnBreite: Double = 1.0,
 )
 
 object Stil {
@@ -76,6 +78,26 @@ object Stil {
 
     /** ODbL (OpenStreetMap) und CC BY 4.0 (OpenMapTiles-Schema) verlangen eine sichtbare Nennung. */
     const val NAMENSNENNUNG = "© OpenMapTiles © OpenStreetMap"
+
+    /** „Fahren“: ruhiger Grund, Straßen kräftiger; vorläufig bis zu den iPhone-Farben (5ab45181). */
+    val FAHREN_HELL = HELL.copy(
+        name = "Fahren hell", land = "#EFEDE8", wald = "#DCE6D3", gruen = "#DFE9D6", acker = "#ECEAE3",
+        wohngebiet = "#E9E7E1", gewerbe = "#E7E4E2", gebaeude = "#E2DFD9", strassenRand = "#C9C5BC",
+        autobahn = "#F6C94E", autobahnRand = "#D9A830",
+    )
+    val FAHREN_DUNKEL = DUNKEL.copy(
+        name = "Fahren dunkel", land = "#242426", wald = "#283126", gruen = "#29332A",
+        hauptstrasse = "#6A6A70", strasse = "#55555B", autobahn = "#A3843F", autobahnRand = "#7A6331",
+    )
+
+    /** „ÖPNV“: Straßen zurückgenommen, Bahnlinien kräftig; Linienfarben folgen mit ee52f233. */
+    val OEPNV_HELL = HELL.copy(
+        name = "ÖPNV hell", autobahn = "#E4E1DA", autobahnRand = "#D2CEC5", strassenRand = "#E2DED6",
+        bahn = "#5B5B66", bahnBreite = 2.0,
+    )
+    val OEPNV_DUNKEL = DUNKEL.copy(
+        name = "ÖPNV dunkel", autobahn = "#4A4A4F", autobahnRand = "#3D3D42", bahn = "#B4B4BE", bahnBreite = 2.0,
+    )
 
     /** Kamera und Kacheln auf die Testregion Schleswig-Holstein begrenzt (Olaf 26.10.). */
     const val SUED = 53.35
@@ -132,7 +154,7 @@ object Stil {
             .put("line-width", zoomLinear(14 to 0.5, 18 to 2.0)), minzoom = 14)
         ebene("bahn", "line", "transportation", alle(klasse("rail", "transit"), tunnelNicht), JSONObject()
             .put("line-color", f.bahn)
-            .put("line-width", zoomLinear(10 to 0.6, 18 to 2.5)))
+            .put("line-width", zoomLinear(10 to 0.6 * f.bahnBreite, 18 to 2.5 * f.bahnBreite)))
         for ((stufe, klassen, breite) in STRASSEN) {
             ebene("strasse-$stufe-rand", "line", "transportation", alle(klasse(*klassen), tunnelNicht), JSONObject()
                 .put("line-color", if (stufe == "autobahn") f.autobahnRand else f.strassenRand)
