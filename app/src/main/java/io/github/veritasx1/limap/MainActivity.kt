@@ -28,6 +28,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -40,7 +47,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
@@ -83,6 +91,8 @@ private fun LiMapOberflaeche() {
     val datei = remember { kartenDatei(context) }
     val vorhanden = remember { datei.isFile }
     var karte by remember { mutableStateOf<MapLibreMap?>(null) }
+    var stil by remember { mutableStateOf<Style?>(null) }
+    var richtung by remember { mutableStateOf(0.0) }
     // Breite, Länge, Zoom, Richtung, Neigung – übersteht Neuaufbau und Prozessende (355fc1f3)
     val kamera = rememberSaveable { doubleArrayOf(54.3233, 10.1228, 11.0, 0.0, 0.0) }
 
@@ -92,7 +102,28 @@ private fun LiMapOberflaeche() {
         LaunchedEffect(karte, dunkel) {
             val k = karte ?: return@LaunchedEffect
             val farben = if (dunkel) Stil.DUNKEL else Stil.HELL
-            k.setStyle(Style.Builder().fromJson(Stil.json(farben, datei.absolutePath)))
+            k.setStyle(Style.Builder().fromJson(Stil.json(farben, datei.absolutePath))) { geladen ->
+                stil = geladen
+                // War der Standort schon erlaubt, gleich anzeigen (ohne Kamera zu bewegen)
+                standortAktivieren(context, k, geladen)
+            }
+        }
+
+        DisposableEffect(karte) {
+            val k = karte
+            val hoerer = MapLibreMap.OnCameraMoveListener { k?.let { richtung = it.cameraPosition.bearing } }
+            k?.addOnCameraMoveListener(hoerer)
+            onDispose { k?.removeOnCameraMoveListener(hoerer) }
+        }
+
+        // Knopfstapel rechts oben, unterhalb von Statusleiste und Kameraloch
+        Column(
+            Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.End))
+                .padding(top = 8.dp, end = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            StandortKnopf(karte, stil, dunkel)
+            KompassKnopf(karte, richtung, dunkel)
         }
 
         if (!vorhanden) {
@@ -104,19 +135,24 @@ private fun LiMapOberflaeche() {
         }
 
         // Namensnennung fest an der Karte, 7 dp seitlich, 10 dp über dem Suchfeld (HIG maps, e0eb70a8);
-        // Tipp öffnet später die Quellenseite (554c0a8b)
-        BasicText(
-            Stil.NAMENSNENNUNG,
+        // Tipp öffnet später die Quellenseite (554c0a8b). Kontur in Kartenfarbe, damit Linien nicht
+        // durch den Text laufen; bei großer Schrift umbrechen statt aus dem Bild laufen
+        Box(
             Modifier
                 .align(Alignment.BottomStart)
                 .navigationBarsPadding()
-                .padding(start = 7.dp, bottom = 12.dp + 52.dp + 10.dp),
-            style = TextStyle(
-                color = Color(if (dunkel) 0xFFA1A1A8 else 0xFF6E6E73),
-                fontSize = 11.sp,
-                shadow = Shadow(Color(if (dunkel) 0xCC000000 else 0xCCFFFFFF), blurRadius = 4f),
-            ),
-        )
+                .padding(start = 7.dp, end = 7.dp, bottom = 12.dp + 52.dp + 10.dp)
+        ) {
+            val schrift = TextStyle(fontSize = 11.sp)
+            BasicText(
+                Stil.NAMENSNENNUNG,
+                style = schrift.copy(
+                    color = Color(if (dunkel) 0xFF1C1C1E else 0xFFFFFFFF),
+                    drawStyle = Stroke(width = 3f, join = StrokeJoin.Round),
+                ),
+            )
+            BasicText(Stil.NAMENSNENNUNG, style = schrift.copy(color = Color(if (dunkel) 0xFFA1A1A8 else 0xFF6E6E73)))
+        }
 
         // Suchfeld unten wie Apple Karten; Suche und Blatt folgen auf eigenen Karten.
         // Mit Lichtkante und Rand, damit es sich auch über der dunklen Karte abhebt (e52e0a32)
@@ -158,7 +194,8 @@ private fun KartenAnsicht(kamera: DoubleArray, bereit: (MapLibreMap) -> Unit) {
                     LatLngBounds.from(Stil.NORD, Stil.OST, Stil.SUED, Stil.WEST)
                 )
                 k.setMinZoomPreference(6.0)
-                k.uiSettings.isCompassEnabled = true
+                // Eigener Kompass im Knopfstapel (KompassKnopf); MapLibres lag über der Statusleiste (91b6931c)
+                k.uiSettings.isCompassEnabled = false
                 k.uiSettings.isLogoEnabled = false
                 // Eigene Namensnennung statt MapLibres (i), das unter Suchfeld und Gestenleiste lag
                 k.uiSettings.isAttributionEnabled = false
