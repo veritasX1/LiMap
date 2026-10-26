@@ -34,6 +34,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -58,10 +61,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import li.material.LiEckeShape
 import li.material.LiGlas
-import li.material.LiMaterial
-import li.material.liMaterial
+import li.material.LiGlasQuelle
+import li.material.liGlasFlaeche
+import li.material.liGlasQuelle
+import li.material.rememberLiGlasQuelle
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
@@ -95,11 +99,17 @@ private fun LiMapOberflaeche() {
     var karte by remember { mutableStateOf<MapLibreMap?>(null) }
     var stil by remember { mutableStateOf<Style?>(null) }
     var richtung by remember { mutableStateOf(0.0) }
+    // Alle Glasflächen brechen die lebende Karte (Olaf 26.10.: „liquid glass, genau wie bei allen anderen elementen“)
+    val glas = rememberLiGlasQuelle()
+    val toenung = glasToenung(dunkel)
     // Breite, Länge, Zoom, Richtung, Neigung – übersteht Neuaufbau und Prozessende (355fc1f3)
     val kamera = rememberSaveable { doubleArrayOf(54.3233, 10.1228, 11.0, 0.0, 0.0) }
 
     Box(Modifier.fillMaxSize()) {
-        KartenAnsicht(kamera) { karte = it }
+        KartenAnsicht(kamera, Modifier.fillMaxSize().liGlasQuelle(glas)) { karte = it }
+
+        // Statusleiste auf Glas statt mitten in der Beschriftung (c40e0725): Leistenhöhe plus 6 dp
+        StatusleistenGlas(glas, toenung, dunkel, Modifier.align(Alignment.TopCenter))
 
         LaunchedEffect(karte, dunkel) {
             val k = karte ?: return@LaunchedEffect
@@ -124,8 +134,8 @@ private fun LiMapOberflaeche() {
                 .padding(top = 8.dp, end = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            StandortKnopf(karte, stil, dunkel)
-            KompassKnopf(karte, richtung, dunkel)
+            StandortKnopf(karte, stil, dunkel, glas)
+            KompassKnopf(karte, richtung, dunkel, glas)
         }
 
         if (!vorhanden) {
@@ -165,7 +175,7 @@ private fun LiMapOberflaeche() {
                 .padding(horizontal = 16.dp, vertical = 12.dp)
                 .fillMaxWidth()
                 .height(52.dp)
-                .liMaterial(LiMaterial.REGULAR, LiEckeShape(26.dp), glas = LiGlas.REGULAR),
+                .liGlasFlaeche(glas, RoundedCornerShape(26.dp), LiGlas.REGULAR, toenung, dunkel),
             contentAlignment = Alignment.CenterStart,
         ) {
             BasicText(
@@ -178,7 +188,7 @@ private fun LiMapOberflaeche() {
 }
 
 @Composable
-private fun KartenAnsicht(kamera: DoubleArray, bereit: (MapLibreMap) -> Unit) {
+private fun KartenAnsicht(kamera: DoubleArray, modifier: Modifier, bereit: (MapLibreMap) -> Unit) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val ansicht = remember {
@@ -226,5 +236,21 @@ private fun KartenAnsicht(kamera: DoubleArray, bereit: (MapLibreMap) -> Unit) {
             ansicht.onDestroy()
         }
     }
-    AndroidView({ ansicht }, Modifier.fillMaxSize())
+    AndroidView({ ansicht }, modifier)
+}
+
+/** Tönung aller Glasflächen über der Karte, „normal“ aus dem Glasvergleich (hell 0x66FFFFFF, dunkel 0x38000000). */
+fun glasToenung(dunkel: Boolean): Int = if (dunkel) 0x38000000 else 0x66FFFFFF
+
+/** Glasstreifen hinter der Statusleiste, Höhe der Leiste plus 6 dp, unten ohne Rundung (Fläche bis zum Rand). */
+@Composable
+private fun StatusleistenGlas(glas: LiGlasQuelle, toenung: Int, dunkel: Boolean, modifier: Modifier) {
+    val hoehe = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 6.dp
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(hoehe)
+            // Rounded-Umriss mit Ecke 0, damit liGlasFlaeche eine rechteckige Linse rechnet (Rectangle → halbe Höhe)
+            .liGlasFlaeche(glas, RoundedCornerShape(0.dp, 0.dp, 0.1.dp, 0.1.dp), LiGlas.REGULAR, toenung, dunkel)
+    )
 }

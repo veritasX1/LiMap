@@ -48,11 +48,10 @@ import androidx.compose.foundation.shape.CircleShape
 import org.maplibre.android.camera.CameraUpdateFactory
 import kotlin.math.abs
 import androidx.core.content.ContextCompat
-import li.material.LiEckeShape
 import li.material.LiGlas
-import li.material.LiMaterial
+import li.material.LiGlasQuelle
+import li.material.liGlasFlaeche
 import li.material.liDruecken
-import li.material.liMaterial
 import org.maplibre.android.location.LocationComponentActivationOptions
 import org.maplibre.android.location.LocationComponentOptions
 import org.maplibre.android.location.OnCameraTrackingChangedListener
@@ -95,7 +94,7 @@ fun standortAktivieren(context: Context, karte: MapLibreMap, stil: Style) {
 
 /** Runder Glasknopf oben rechts; fragt beim ersten Tipp nach „Genauer Standort“ (nur während der Nutzung). */
 @Composable
-fun StandortKnopf(karte: MapLibreMap?, stil: Style?, dunkel: Boolean, modifier: Modifier = Modifier) {
+fun StandortKnopf(karte: MapLibreMap?, stil: Style?, dunkel: Boolean, glas: LiGlasQuelle, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var zustand by remember { mutableIntStateOf(AUS) }
 
@@ -136,11 +135,12 @@ fun StandortKnopf(karte: MapLibreMap?, stil: Style?, dunkel: Boolean, modifier: 
     }
 
     val blau = Color(if (dunkel) 0xFF0A84FF else 0xFF007AFF)
-    val form = LiEckeShape(12.dp)
+    // rund wie Apples Glasknöpfe (Michelle 0.1.2, Hinweis 4); Feinmaß nach iPhone-Messung (0c9698bb)
+    val form = CircleShape
     Box(
         modifier
             .size(44.dp)
-            .liMaterial(LiMaterial.REGULAR, form, glas = LiGlas.KLEIN)
+            .liGlasFlaeche(glas, form, LiGlas.KLEIN, glasToenung(dunkel), dunkel)
             .liDruecken(form)
             .semantics { contentDescription = "Mein Standort" }
             .clickable {
@@ -178,7 +178,7 @@ fun StandortKnopf(karte: MapLibreMap?, stil: Style?, dunkel: Boolean, modifier: 
  * Tipp dreht nach Norden. Nur Nadel, ohne „N“ (Olaf 26.10.). Ersetzt MapLibres Kompass, der über der Statusleiste lag.
  */
 @Composable
-fun KompassKnopf(karte: MapLibreMap?, richtung: Double, dunkel: Boolean, modifier: Modifier = Modifier) {
+fun KompassKnopf(karte: MapLibreMap?, richtung: Double, dunkel: Boolean, glas: LiGlasQuelle, modifier: Modifier = Modifier) {
     if (karte == null || abs(richtung) < 0.5 || abs(richtung - 360) < 0.5) return
     val form = CircleShape
     val rot = Color(if (dunkel) 0xFFFF453A else 0xFFFF3B30)
@@ -186,7 +186,7 @@ fun KompassKnopf(karte: MapLibreMap?, richtung: Double, dunkel: Boolean, modifie
     Box(
         modifier
             .size(44.dp)
-            .liMaterial(LiMaterial.REGULAR, form, glas = LiGlas.KLEIN)
+            .liGlasFlaeche(glas, form, LiGlas.KLEIN, glasToenung(dunkel), dunkel)
             .liDruecken(form)
             .semantics { contentDescription = "Kompass, nach Norden drehen" }
             .clickable { karte.animateCamera(CameraUpdateFactory.bearingTo(0.0), 300) },
