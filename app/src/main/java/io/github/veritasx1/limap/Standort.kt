@@ -44,11 +44,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.foundation.shape.CircleShape
 import org.maplibre.android.camera.CameraUpdateFactory
 import kotlin.math.abs
@@ -180,16 +175,14 @@ fun StandortKnopf(karte: MapLibreMap?, stil: Style?, dunkel: Boolean, modifier: 
 
 /**
  * Kompass wie Apple Karten unter dem Standortknopf (91b6931c): nur sichtbar, wenn die Karte gedreht ist,
- * Tipp dreht nach Norden. Ersetzt MapLibres Kompass, der über der Statusleiste lag.
+ * Tipp dreht nach Norden. Nur Nadel, ohne „N“ (Olaf 26.10.). Ersetzt MapLibres Kompass, der über der Statusleiste lag.
  */
 @Composable
 fun KompassKnopf(karte: MapLibreMap?, richtung: Double, dunkel: Boolean, modifier: Modifier = Modifier) {
     if (karte == null || abs(richtung) < 0.5 || abs(richtung - 360) < 0.5) return
     val form = CircleShape
     val rot = Color(if (dunkel) 0xFFFF453A else 0xFFFF3B30)
-    val grau = Color(if (dunkel) 0xFF8E8E93 else 0xFF8E8E93)
-    val text = rememberTextMeasurer()
-    val n = text.measure("N", TextStyle(fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = Color(if (dunkel) 0xFFEBEBF5 else 0xFF3C3C43)))
+    val grau = Color(0xFF8E8E93)
     Box(
         modifier
             .size(44.dp)
@@ -204,7 +197,6 @@ fun KompassKnopf(karte: MapLibreMap?, richtung: Double, dunkel: Boolean, modifie
             val b = size.minDimension * 0.07f
             drawPath(Path().apply { moveTo(m.x, m.y - l); lineTo(m.x + b, m.y); lineTo(m.x - b, m.y); close() }, rot)
             drawPath(Path().apply { moveTo(m.x, m.y + l); lineTo(m.x + b, m.y); lineTo(m.x - b, m.y); close() }, grau)
-            drawText(n, topLeft = androidx.compose.ui.geometry.Offset(m.x - n.size.width / 2f, m.y - l - n.size.height - 1f))
         }
     }
 }
