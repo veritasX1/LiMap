@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Vordergrund-Ebene: Route (≥ 8 % der Breite, runde Enden), Start, Nadel – um 12 % zur Mitte gerückt,
+     damit die Nadelspitze in der 66-dp-Schutzzone bleibt. Kein Straßennetz, keine Pfeilform (Abstand zu Apple Karten). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="18" android:translateY="18" android:scaleX="0.72" android:scaleY="0.72">
+        <group android:pivotX="50" android:pivotY="50" android:scaleX="0.88" android:scaleY="0.88"
+            android:translateX="-3" android:translateY="5">
+            <path android:strokeColor="#3D8FE0" android:strokeWidth="9" android:strokeLineCap="round"
+                android:pathData="M24,76 C28,56 44,60 50,48 S62,30 72,28" />
+            <path android:fillColor="#FFFFFF" android:strokeColor="#3D8FE0" android:strokeWidth="3.4"
+                android:pathData="M18,76 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0" />
+            <path android:fillColor="#E5463B" android:pathData="M72,30 L65,14 A9,9 0 1,1 79,14 Z" />
+            <path android:fillColor="#FFFFFF" android:pathData="M68.8,9 a3.2,3.2 0 1,0 6.4,0 a3.2,3.2 0 1,0 -6.4,0" />
+        </group>
+    </group>
+</vector>

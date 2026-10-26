@@ -10,6 +10,8 @@
 
     <application
         android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <!-- Compose und MapLibre folgen Hell/Dunkel, Drehen und Schriftgröße selbst; ohne Neuaufbau
              bleiben Ausschnitt und geladene Kacheln erhalten (355fc1f3). Die Tastatur legt sich über die große

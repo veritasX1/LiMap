@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Monochrom (Themen-Symbole): Route, Start und Nadel als eine Farbe; das Auge der Nadel ausgespart. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="18" android:translateY="18" android:scaleX="0.72" android:scaleY="0.72">
+        <group android:pivotX="50" android:pivotY="50" android:scaleX="0.88" android:scaleY="0.88"
+            android:translateX="-3" android:translateY="5">
+            <path android:strokeColor="#FFFFFFFF" android:strokeWidth="9" android:strokeLineCap="round"
+                android:pathData="M24,76 C28,56 44,60 50,48 S62,30 72,28" />
+            <path android:fillColor="#FFFFFFFF" android:pathData="M15,76 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0" />
+            <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+                android:pathData="M72,30 L65,14 A9,9 0 1,1 79,14 Z M68.8,9 a3.2,3.2 0 1,0 6.4,0 a3.2,3.2 0 1,0 -6.4,0 Z" />
+        </group>
+    </group>
+</vector>
