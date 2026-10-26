@@ -74,6 +74,9 @@ object Stil {
         text = "#EBEBF5", textLeise = "#A1A1A8", textHalo = "#1C1C1E", wasserText = "#7FB1DA",
     )
 
+    /** ODbL (OpenStreetMap) und CC BY 4.0 (OpenMapTiles-Schema) verlangen eine sichtbare Nennung. */
+    const val NAMENSNENNUNG = "© OpenMapTiles © OpenStreetMap"
+
     /** Kamera und Kacheln auf die Testregion Schleswig-Holstein begrenzt (Olaf 26.10.). */
     const val SUED = 53.35
     const val NORD = 55.10
@@ -85,7 +88,7 @@ object Stil {
         val quelle = JSONObject()
             .put("type", "vector")
             .put("url", "pmtiles://file://$pmtiles")
-            .put("attribution", "© OpenMapTiles © OpenStreetMap-Mitwirkende")
+            .put("attribution", NAMENSNENNUNG)
         val ebenen = JSONArray()
         fun ebene(id: String, typ: String, schicht: String?, filter: Any?, paint: JSONObject, layout: JSONObject? = null, minzoom: Int? = null) {
             val e = JSONObject().put("id", id).put("type", typ).put("paint", paint)

@@ -35,10 +35,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
@@ -49,6 +51,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import li.material.LiEckeShape
+import li.material.LiGlas
 import li.material.LiMaterial
 import li.material.liMaterial
 import org.maplibre.android.MapLibre
@@ -80,9 +83,11 @@ private fun LiMapOberflaeche() {
     val datei = remember { kartenDatei(context) }
     val vorhanden = remember { datei.isFile }
     var karte by remember { mutableStateOf<MapLibreMap?>(null) }
+    // Breite, Länge, Zoom, Richtung, Neigung – übersteht Neuaufbau und Prozessende (355fc1f3)
+    val kamera = rememberSaveable { doubleArrayOf(54.3233, 10.1228, 11.0, 0.0, 0.0) }
 
     Box(Modifier.fillMaxSize()) {
-        KartenAnsicht { karte = it }
+        KartenAnsicht(kamera) { karte = it }
 
         LaunchedEffect(karte, dunkel) {
             val k = karte ?: return@LaunchedEffect
@@ -98,7 +103,23 @@ private fun LiMapOberflaeche() {
             )
         }
 
-        // Suchfeld unten wie Apple Karten; Suche und Blatt folgen auf eigenen Karten
+        // Namensnennung fest an der Karte, 7 dp seitlich, 10 dp über dem Suchfeld (HIG maps, e0eb70a8);
+        // Tipp öffnet später die Quellenseite (554c0a8b)
+        BasicText(
+            Stil.NAMENSNENNUNG,
+            Modifier
+                .align(Alignment.BottomStart)
+                .navigationBarsPadding()
+                .padding(start = 7.dp, bottom = 12.dp + 52.dp + 10.dp),
+            style = TextStyle(
+                color = Color(if (dunkel) 0xFFA1A1A8 else 0xFF6E6E73),
+                fontSize = 11.sp,
+                shadow = Shadow(Color(if (dunkel) 0xCC000000 else 0xCCFFFFFF), blurRadius = 4f),
+            ),
+        )
+
+        // Suchfeld unten wie Apple Karten; Suche und Blatt folgen auf eigenen Karten.
+        // Mit Lichtkante und Rand, damit es sich auch über der dunklen Karte abhebt (e52e0a32)
         Box(
             Modifier
                 .align(Alignment.BottomCenter)
@@ -106,7 +127,7 @@ private fun LiMapOberflaeche() {
                 .padding(horizontal = 16.dp, vertical = 12.dp)
                 .fillMaxWidth()
                 .height(52.dp)
-                .liMaterial(LiMaterial.REGULAR, LiEckeShape(26.dp)),
+                .liMaterial(LiMaterial.REGULAR, LiEckeShape(26.dp), glas = LiGlas.REGULAR),
             contentAlignment = Alignment.CenterStart,
         ) {
             BasicText(
@@ -119,14 +140,17 @@ private fun LiMapOberflaeche() {
 }
 
 @Composable
-private fun KartenAnsicht(bereit: (MapLibreMap) -> Unit) {
+private fun KartenAnsicht(kamera: DoubleArray, bereit: (MapLibreMap) -> Unit) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val ansicht = remember {
         // TextureView, damit Glasflächen die Karte später als Bild abgreifen können
         val optionen = MapLibreMapOptions.createFromAttributes(context)
             .textureMode(true)
-            .camera(CameraPosition.Builder().target(LatLng(54.3233, 10.1228)).zoom(11.0).build())
+            .camera(
+                CameraPosition.Builder().target(LatLng(kamera[0], kamera[1]))
+                    .zoom(kamera[2]).bearing(kamera[3]).tilt(kamera[4]).build()
+            )
         MapView(context, optionen).apply {
             onCreate(null)
             getMapAsync { k ->
@@ -136,6 +160,13 @@ private fun KartenAnsicht(bereit: (MapLibreMap) -> Unit) {
                 k.setMinZoomPreference(6.0)
                 k.uiSettings.isCompassEnabled = true
                 k.uiSettings.isLogoEnabled = false
+                // Eigene Namensnennung statt MapLibres (i), das unter Suchfeld und Gestenleiste lag
+                k.uiSettings.isAttributionEnabled = false
+                k.addOnCameraIdleListener {
+                    val p = k.cameraPosition
+                    p.target?.let { kamera[0] = it.latitude; kamera[1] = it.longitude }
+                    kamera[2] = p.zoom; kamera[3] = p.bearing; kamera[4] = p.tilt
+                }
                 bereit(k)
             }
         }
