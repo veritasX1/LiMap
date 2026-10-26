@@ -1,0 +1,12 @@
+.gradle/
+build/
+app/build/
+local.properties
+keystore.properties
+*.jks
+.idea/
+app/.cxx/
+# Kartendaten (Kacheln/PMTiles) liegen nur lokal bzw. auf dem Pi
+*.pmtiles
+*.mbtiles
+*.osm.pbf
