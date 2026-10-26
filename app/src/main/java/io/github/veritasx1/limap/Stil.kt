@@ -471,12 +471,16 @@ object Stil {
                 JSONObject().put("icon-image", Seezeichen.bildAusdruck()).put("icon-allow-overlap", true).put("icon-ignore-placement", true)
                     .put("icon-size", zoomLinear(10 to 0.6, 15 to 1.0)),
                 minzoom = minzoom, filter = JSONArray().put("all").put(punkt).put(arten).put(auswahl))
+            // Sonderzeichen (gelb, meist Sport- und Regattatonnen) erst ab z14: in der Fördeeinfahrt sonst eine dichte Kette (Michelle 26.10.)
+            val sonder = JSONArray("""["match", ["get", "typ"], ["buoy_special_purpose", "beacon_special_purpose"], true, false]""")
+            val fahrwasser = JSONArray().put("all").put(JSONArray().put("!").put(klein)).put(JSONArray().put("!").put(sonder))
+            bilder("seezeichen-sonder", 14, sonder)
             bilder("seezeichen-klein", 13, klein)
-            bilder("seezeichen", 10, JSONArray().put("!").put(klein))
+            bilder("seezeichen", 10, fahrwasser)
             zusatzEbene("seezeichen-name", "symbol", "seezeichen", JSONObject().put("text-color", f.text).put("text-halo-color", f.textHalo).put("text-halo-width", 1.2),
                 JSONObject().put("text-field", JSONArray().put("get").put("name")).put("text-font", JSONArray().put("Noto Sans Italic"))
                     .put("text-size", 10).put("text-offset", JSONArray("[0, 1.0]")).put("text-anchor", "top"),
-                minzoom = 13, filter = JSONArray().put("all").put(punkt).put(arten).put(JSONArray().put("!").put(klein)))
+                minzoom = 13, filter = JSONArray().put("all").put(punkt).put(arten).put(fahrwasser))
         }
         f.lotung?.let {
             zusatzEbene("lotungen", "symbol", "lotungen", JSONObject().put("text-color", it),
