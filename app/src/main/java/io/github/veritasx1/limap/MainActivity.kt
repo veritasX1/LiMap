@@ -250,7 +250,7 @@ private fun KartenAnsicht(kamera: DoubleArray, modifier: Modifier, bereit: (MapL
                     LatLngBounds.from(Stil.NORD, Stil.OST, Stil.SUED, Stil.WEST)
                 )
                 k.setMinZoomPreference(6.0)
-                Neigen.einrichten(context, k)
+                Neigen.einrichten(context, this, k)
                 // Eigener Kompass im Knopfstapel (KompassKnopf); MapLibres lag über der Statusleiste (91b6931c)
                 k.uiSettings.isCompassEnabled = false
                 k.uiSettings.isLogoEnabled = false

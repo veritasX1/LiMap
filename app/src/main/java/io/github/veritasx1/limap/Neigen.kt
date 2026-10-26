@@ -17,44 +17,83 @@
 
 package io.github.veritasx1.limap
 
+import android.annotation.SuppressLint
 import android.content.Context
+import android.view.MotionEvent
+import android.view.View
 import org.maplibre.android.camera.CameraUpdateFactory
-import org.maplibre.android.gestures.ShoveGestureDetector
 import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapView
+import kotlin.math.abs
+import kotlin.math.hypot
 
 /**
- * Neigen mit zwei Fingern wie Apple (Olaf 26.10.: „äußerst mühsam“). MapLibre kippt nur 0,1° je Pixel
- * (auf dem g84 240 dp Weg für 60°), startet erst nach großer Bewegung und nur bei fast waagerecht
- * liegenden Fingern. Eigener Hörer mit 0,4° je dp, kleinerer Schwelle und weiterem Fingerwinkel;
- * Verschieben ist währenddessen gesperrt wie bei MapLibre, Zoomen und Drehen schließt MapLibre schon aus.
+ * Neigen mit zwei Fingern wie Apple (74224616, Olaf: „äußerst mühsam“, mit MapLibres Shove auch nach Lockern
+ * „nur bedingt leichter“). Eigene Erkennung vor MapLibre: Laufen beide Finger gleichsinnig überwiegend senkrecht
+ * (|dy| > 1,5·|dx| je Finger) und ändert sich ihr Abstand um weniger als 10 %, gehört die Geste ab 4 dp dem
+ * Neigen – MapLibre bekommt ein CANCEL, Zoom und Drehen ruhen bis zum Loslassen. Die Neigung folgt direkt dem
+ * Finger, 0,55° je dp (55° nach 100 dp). MapLibres eigenes Neigen ist aus, damit nichts doppelt wirkt.
  */
 object Neigen {
-    private const val GRAD_JE_DP = 0.4f
-    private const val SCHWELLE_DP = 8f
-    private const val MAX_FINGERWINKEL = 40f
+    private const val GRAD_JE_DP = 0.55
+    private const val SCHWELLE_DP = 4f
+    private const val SENKRECHT = 1.5f
+    private const val ABSTAND_TOLERANZ = 0.10f
+    private const val MAX_NEIGUNG = 60.0
 
-    fun einrichten(context: Context, karte: MapLibreMap) {
+    @SuppressLint("ClickableViewAccessibility") // 3D/2D-Knopf ist der zugängliche Weg (DreiDKnopf)
+    fun einrichten(context: Context, ansicht: MapView, karte: MapLibreMap) {
+        karte.uiSettings.isTiltGesturesEnabled = false
         val dichte = context.resources.displayMetrics.density
-        val gesten = karte.gesturesManager
-        gesten.shoveGestureDetector.pixelDeltaThreshold = SCHWELLE_DP * dichte
-        gesten.shoveGestureDetector.maxShoveAngle = MAX_FINGERWINKEL
-        gesten.setShoveGestureListener(object : ShoveGestureDetector.OnShoveGestureListener {
-            override fun onShoveBegin(detector: ShoveGestureDetector): Boolean {
-                if (!karte.uiSettings.isTiltGesturesEnabled) return false
-                karte.cancelTransitions()
-                gesten.moveGestureDetector.isEnabled = false
-                return true
-            }
+        var verfolgt = false
+        var neigt = false
+        val start = FloatArray(4)
+        var startAbstand = 0f
+        var startNeigung = 0.0
 
-            override fun onShove(detector: ShoveGestureDetector, deltaPixelsSinceLast: Float, deltaPixelsSinceStart: Float): Boolean {
-                val neu = (karte.cameraPosition.tilt - deltaPixelsSinceLast / dichte * GRAD_JE_DP).coerceIn(0.0, 60.0)
-                karte.moveCamera(CameraUpdateFactory.tiltTo(neu))
-                return true
+        ansicht.setOnTouchListener(View.OnTouchListener { _, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { verfolgt = false; neigt = false }
+                MotionEvent.ACTION_POINTER_DOWN -> if (e.pointerCount == 2 && !neigt) {
+                    for (i in 0..1) { start[2 * i] = e.getX(i); start[2 * i + 1] = e.getY(i) }
+                    startAbstand = hypot(start[2] - start[0], start[3] - start[1])
+                    startNeigung = karte.cameraPosition.tilt
+                    verfolgt = true
+                } else verfolgt = false
+                MotionEvent.ACTION_MOVE -> if (e.pointerCount == 2 && (verfolgt || neigt)) {
+                    val dx0 = e.getX(0) - start[0]; val dy0 = e.getY(0) - start[1]
+                    val dx1 = e.getX(1) - start[2]; val dy1 = e.getY(1) - start[3]
+                    val dy = (dy0 + dy1) / 2f
+                    if (!neigt) {
+                        val abstand = hypot(e.getX(1) - e.getX(0), e.getY(1) - e.getY(0))
+                        val gleichsinnig = dy0 * dy1 > 0f
+                        val senkrecht = abs(dy0) > SENKRECHT * abs(dx0) && abs(dy1) > SENKRECHT * abs(dx1)
+                        val haelt = startAbstand > 0f && abs(abstand - startAbstand) / startAbstand < ABSTAND_TOLERANZ
+                        val weit = abs(dy0) / dichte > SCHWELLE_DP && abs(dy1) / dichte > SCHWELLE_DP
+                        if (weit) {
+                            if (gleichsinnig && senkrecht && haelt) {
+                                neigt = true
+                                // MapLibre beendet Zoom/Drehen/Verschieben dieser Geste
+                                val abbruch = MotionEvent.obtain(e).apply { action = MotionEvent.ACTION_CANCEL }
+                                ansicht.onTouchEvent(abbruch)
+                                abbruch.recycle()
+                                karte.cancelTransitions()
+                            } else verfolgt = false
+                        }
+                    }
+                    if (neigt) {
+                        val neu = (startNeigung - dy / dichte * GRAD_JE_DP).coerceIn(0.0, MAX_NEIGUNG)
+                        karte.moveCamera(CameraUpdateFactory.tiltTo(neu))
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    val warNeigen = neigt
+                    neigt = false; verfolgt = false
+                    if (warNeigen) return@OnTouchListener true
+                }
             }
-
-            override fun onShoveEnd(detector: ShoveGestureDetector, velocityX: Float, velocityY: Float) {
-                gesten.moveGestureDetector.isEnabled = true
-            }
+            // Während des Neigens alles selbst behalten, bis der letzte Finger oben ist
+            neigt
         })
     }
 }
