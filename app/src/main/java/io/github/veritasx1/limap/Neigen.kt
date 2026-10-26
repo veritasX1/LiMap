@@ -32,14 +32,29 @@ import kotlin.math.hypot
  * „nur bedingt leichter“). Eigene Erkennung vor MapLibre: Laufen beide Finger gleichsinnig überwiegend senkrecht
  * (|dy| > 1,5·|dx| je Finger) und ändert sich ihr Abstand um weniger als 10 %, gehört die Geste ab 4 dp dem
  * Neigen – MapLibre bekommt ein CANCEL, Zoom und Drehen ruhen bis zum Loslassen. Die Neigung folgt direkt dem
- * Finger, 0,55° je dp (55° nach 100 dp). MapLibres eigenes Neigen ist aus, damit nichts doppelt wirkt.
+ * Finger nach der iPhone-Kurve ([neigungBei]). MapLibres eigenes Neigen ist aus, damit nichts doppelt wirkt.
  */
 object Neigen {
-    private const val GRAD_JE_DP = 0.55
+    /** iPhone-Messung (Michelle 26.10.): 50 pt → 20–30°, 105 pt → 50–55°, 225 pt → 60° Anschlag. */
+    private const val STEIL_GRAD_JE_DP = 0.5
+    private const val KNICK_GRAD = 50.0
+    private const val FLACH_GRAD_JE_DP = 0.08
     private const val SCHWELLE_DP = 4f
     private const val SENKRECHT = 1.5f
     private const val ABSTAND_TOLERANZ = 0.10f
     private const val MAX_NEIGUNG = 60.0
+    private const val KNICK_DP = KNICK_GRAD / STEIL_GRAD_JE_DP
+
+    /** Neigung nach [weg] dp Fingerweg aus der Draufsicht: 0,5°/dp bis 50°, dann langsamer bis 60°. */
+    fun neigungBei(weg: Double): Double = when {
+        weg <= 0.0 -> 0.0
+        weg <= KNICK_DP -> weg * STEIL_GRAD_JE_DP
+        else -> (KNICK_GRAD + (weg - KNICK_DP) * FLACH_GRAD_JE_DP).coerceAtMost(MAX_NEIGUNG)
+    }
+
+    /** Umkehrung von [neigungBei]: welcher Fingerweg entspricht [neigung]. */
+    fun wegBei(neigung: Double): Double =
+        if (neigung <= KNICK_GRAD) neigung / STEIL_GRAD_JE_DP else KNICK_DP + (neigung - KNICK_GRAD) / FLACH_GRAD_JE_DP
 
     @SuppressLint("ClickableViewAccessibility") // 3D/2D-Knopf ist der zugängliche Weg (DreiDKnopf)
     fun einrichten(context: Context, ansicht: MapView, karte: MapLibreMap) {
@@ -82,7 +97,7 @@ object Neigen {
                         }
                     }
                     if (neigt) {
-                        val neu = (startNeigung - dy / dichte * GRAD_JE_DP).coerceIn(0.0, MAX_NEIGUNG)
+                        val neu = neigungBei(wegBei(startNeigung) - dy / dichte)
                         karte.moveCamera(CameraUpdateFactory.tiltTo(neu))
                     }
                 }
