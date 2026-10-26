@@ -153,6 +153,19 @@ object Stil {
         textHalo = "#000000", wasserText = "#9AD0FF",
     )
 
+    /**
+     * „MTK 50“: Optik der militärischen TK50 (Serie M745) – weißer Grund, Wald grün, Gewässer blau mit dunkler
+     * Uferlinie, Autobahn rot, Bundes-/Landesstraßen gelb mit schwarzem Rand, Gebäude schwarz, Ortslagen rosa
+     * (5afa410c). Werte nach Anschauung, Abgleich mit einem gemeinfreien Blatt steht aus.
+     */
+    val MTK50 = HELL.copy(
+        name = "MTK 50", land = "#FFFFFF", wasser = "#9FC8E8", wald = "#B9DDA0", gruen = "#D3EBC2", acker = "#FFFFFF",
+        sand = "#F3E9C6", wohngebiet = "#F2C9C4", gewerbe = "#E8C7C9", gebaeude = "#2B2B2B", gebaeudeRand = "#000000",
+        autobahn = "#E0362C", autobahnRand = "#000000", hauptstrasse = "#F7D23E", strasse = "#FFFFFF", strassenRand = "#000000",
+        weg = "#000000", bahn = "#000000", grenze = "#7A3E9D", text = "#000000", textLeise = "#1A1A1A",
+        textHalo = "#FFFFFF", wasserText = "#1D5FA8", bahnBreite = 1.6,
+    )
+
     /** Kamera und Kacheln auf die Testregion Schleswig-Holstein begrenzt (Olaf 26.10.). */
     const val SUED = 53.35
     const val NORD = 55.10

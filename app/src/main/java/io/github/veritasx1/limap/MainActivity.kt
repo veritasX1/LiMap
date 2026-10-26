@@ -230,6 +230,15 @@ private fun LiMapOberflaeche() {
                 .padding(end = KNOPF_RAND, bottom = ueberSuche),
         )
 
+        // Nordrichtungsdiagramm oben links bei der NATO-Gitterkarte (5afa410c)
+        if (modus.nordDiagramm && !modiOffen) {
+            val m = mitte ?: karte?.cameraPosition?.target
+            if (m != null) NordDiagramm(
+                m.latitude, m.longitude, dunkel, glas,
+                Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = oben + 6.dp + 56.dp),
+            )
+        }
+
         // Planzeiger: Fadenkreuz in der Mitte, MGRS der Kartenmitte oben (fd5a746c)
         if (modus.gitter) {
             val mitte = mitte ?: karte?.cameraPosition?.target

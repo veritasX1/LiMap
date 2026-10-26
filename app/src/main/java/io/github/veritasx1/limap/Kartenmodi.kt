@@ -85,6 +85,8 @@ data class Kartenmodus(
     val id: String, val name: String, val hell: Farbsatz?, val dunkel: Farbsatz?,
     /** UTM/MGRS-Gitter mit Planzeiger darüber (fd5a746c). */
     val gitter: Boolean = false,
+    /** Nordrichtungsdiagramm (Geographisch-, Gitter-, Magnetisch-Nord) wie am Rand militärischer Karten (5afa410c). */
+    val nordDiagramm: Boolean = false,
 ) {
     val verfuegbar get() = hell != null && dunkel != null
     fun farben(dunkelModus: Boolean) = (if (dunkelModus) dunkel else hell) ?: Stil.HELL
@@ -128,7 +130,7 @@ object Kartenmodi {
         )),
         Kategorie("Militärisch", listOf(
             Kartenmodus("mgrs", "MGRS-Gitter", Stil.HELL, Stil.DUNKEL, gitter = true),
-            folgt("mtk50", "MTK 50"),
+            Kartenmodus("mtk50", "MTK 50", Stil.MTK50, Stil.MTK50, gitter = true, nordDiagramm = true),
         )),
         Kategorie("Seekarte", listOf(folgt("int1", "INT 1"))),
         Kategorie("Nachladen", listOf(folgt("nc", "Eigene Quellen"))),
