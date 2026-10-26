@@ -32,6 +32,8 @@ data class Treffer(
     val lat: Double, val lon: Double, val rang: Int,
     /** Ausgewählte OSM-Tags für die Ortskarte (opening_hours, phone, website, wheelchair, addr:* …). */
     val details: Map<String, String> = emptyMap(),
+    /** Deutsche Kategoriewörter aus dem Index („kirche gotteshaus“). */
+    val kategorie: String = "",
 ) {
     val telefon get() = details["phone"] ?: details["contact:phone"]
     val web get() = details["website"] ?: details["contact:website"]
@@ -145,9 +147,11 @@ class Suche(context: Context) {
         val tabelle = if (kurz) "suche_kurz" else "suche"
         // Ältere Suchdateien (vor 0.1.25) haben keine Spalte details
         val detailSpalte = if (detailsVorhanden(d)) "t.details" else "NULL"
+        // Kategoriewörter stehen nur in der großen Tabelle (ab 0.1.29)
+        val kategorieSpalte = if (!kurz) "s.kategorie" else "NULL"
         val liste = ArrayList<Treffer>()
         d.rawQuery(
-            "SELECT t.art, t.name, t.zusatz, t.ort, t.lat, t.lon, t.rang, $detailSpalte, t.id FROM $tabelle s JOIN treffer t ON t.id = s.docid " +
+            "SELECT t.art, t.name, t.zusatz, t.ort, t.lat, t.lon, t.rang, $detailSpalte, t.id, $kategorieSpalte FROM $tabelle s JOIN treffer t ON t.id = s.docid " +
                 // docid ist nach Rang absteigend vergeben (datenbank.py): die ersten Zeilen sind die wichtigsten,
                 // ohne ORDER BY hört SQLite nach LIMIT auf statt alle Treffer zu sortieren
                 "WHERE $tabelle MATCH ? LIMIT 200",
@@ -160,6 +164,7 @@ class Suche(context: Context) {
                 c.getString(7)?.split('\u001F')?.mapNotNull { kv ->
                     kv.indexOf('=').takeIf { it > 0 }?.let { kv.substring(0, it) to kv.substring(it + 1) }
                 }?.toMap() ?: emptyMap(),
+                c.getString(9) ?: "",
             )
         }
         // Messpunkt für Michelle: logcat -s LiMapSuche
@@ -169,7 +174,10 @@ class Suche(context: Context) {
             compareByDescending<Treffer> {
                 val name = it.name.lowercase().replace("ß", "ss")
                 // Voller Name gewinnt vor Nähe (holstentor → Holstentor), Namensanfang hebt leicht
-                it.rang + (if (name == woerter.joinToString(" ")) 50 else 0) + (if (name.startsWith(woerter[0])) 5 else 0)
+                // Ein Kategoriewort („kirche plön“) bevorzugt echte Treffer dieser Art vor Namensähnlichem
+                val artPasst = woerter.any { w -> it.kategorie.split(' ').any { k -> k.startsWith(w) } && !name.contains(w) }
+                it.rang + (if (name == woerter.joinToString(" ")) 50 else 0) + (if (name.startsWith(woerter[0])) 5 else 0) +
+                    (if (artPasst) 40 else 0)
             }
                 .thenBy { t -> nahe?.let { abstandKm(it.first, it.second, t.lat, t.lon) } ?: 0.0 }
         // Doppelte Zeilen älterer Suchdateien nur einmal zeigen

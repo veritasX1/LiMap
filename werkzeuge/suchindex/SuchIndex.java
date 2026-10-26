@@ -29,8 +29,9 @@ import java.util.zip.Inflater;
  * Aufruf: java SuchIndex.java auszug.osm.pbf treffer.tsv
  */
 public class SuchIndex {
-    static final String[] POI_SCHLUESSEL = {"amenity", "shop", "tourism", "leisure", "historic", "office",
-            "craft", "healthcare", "railway", "public_transport", "aeroway", "natural", "man_made", "sport"};
+    // Reihenfolge = Vorrang der Art: Praxis mit tourism-Nebentag ist eine Praxis (Michelle: Zahnärzte als „Tourismus“)
+    static final String[] POI_SCHLUESSEL = {"amenity", "healthcare", "shop", "office", "craft", "tourism", "historic",
+            "leisure", "railway", "public_transport", "aeroway", "natural", "man_made", "sport"};
 
     // Alle Knoten (nach id sortiert im PBF): id, Breite/Länge in 1e-7 Grad
     static long[] knotenId = new long[1 << 22];
@@ -203,7 +204,7 @@ public class SuchIndex {
 
     static final String[] DETAILS = {"opening_hours", "phone", "contact:phone", "website", "contact:website",
             "wheelchair", "addr:street", "addr:housenumber", "addr:postcode", "addr:city", "cuisine", "operator",
-            "description", "email", "contact:email"};
+            "description", "email", "contact:email", "wikidata", "wikipedia"};
 
     static void zeile(PrintWriter aus, String art, String name, String zusatz, int lat, int lon) {
         zeile(aus, art, name, zusatz, lat, lon, null);

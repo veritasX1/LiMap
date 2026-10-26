@@ -99,6 +99,18 @@ def main(ein, aus):
             halte[z[1]].append(z)
         zeilen.append(z)
 
+    # Gleichnamige Einrichtungen gleicher Art im Umkreis von 300 m nur einmal („Dorfstraße · Geschichte · Niesgrau“)
+    nah = defaultdict(list)
+    zusammen = []
+    for z in zeilen:
+        if z[0] == "poi":
+            art_wert = z[2].split("|")[0]
+            if any(abstand_km(z[3], z[4], h[3], h[4]) < 0.3 for h in nah[(z[1], art_wert)]):
+                continue
+            nah[(z[1], art_wert)].append(z)
+        zusammen.append(z)
+    zeilen = zusammen
+
     # Straßenstücke zusammenfassen
     strassen = defaultdict(list)
     rest = []
@@ -127,7 +139,11 @@ def main(ein, aus):
         if z[0] == "ort":
             return RANG_ORT.get(z[2], 20)
         if z[0] == "poi":
-            return RANG_POI.get(z[2].split("|")[0].split("=")[0], RANG["poi"])
+            r = RANG_POI.get(z[2].split("|")[0].split("=")[0], RANG["poi"])
+            # Mit Wikidata/Wikipedia bekannt → vor Namensvettern (Holstentor Lübeck vor Sierksdorf)
+            if len(z) > 5 and ("wikidata=" in z[5] or "wikipedia=" in z[5]):
+                r += 15
+            return r
         return RANG[z[0]]
 
     # docid nach Rang absteigend: FTS4 liefert Treffer in docid-Reihenfolge, die App kann so nach den ersten
@@ -137,7 +153,7 @@ def main(ein, aus):
         if art == "ort":
             rang, ort = RANG_ORT.get(zusatz, 20), ""
         else:
-            rang = rang_von((art, name, zusatz))
+            rang = rang_von((art, name, zusatz, lat, lon, details))
             teile = zusatz.split("|")
             ort = teile[-1].split(", ")[-1] if "|" in zusatz or art == "adresse" else ""
             # Postleitzahl vorn abtrennen, nur der Ortsname zählt für die Suche

@@ -1,0 +1,14 @@
+LiMap – Copyright 2026, LiSoftware – GNU GPL v3 (siehe LICENSE; Olaf 26.10.2026: „Bleibt GPLv3“).
+
+Fremde Bestandteile und Daten:
+
+1) LiMaterial (eingebunden als Quellordner) – GNU GPL v3 oder später, mit Werten aus Liquidum
+   (MIT), liquid-glass-studio (MIT) und Kyant0/AndroidLiquidGlass (Apache 2.0); Wortlaut in
+   LiMaterial/NOTICE.
+2) MapLibre Native für Android – BSD-2-Clause, https://github.com/maplibre/maplibre-native
+3) Noto Sans (Glyphen in app/src/main/assets/schrift) – SIL Open Font License 1.1, Text dort in OFL.txt;
+   Glyphen aus protomaps/basemaps-assets.
+4) Kartendaten © OpenStreetMap-Mitwirkende, Open Database License (ODbL) 1.0,
+   https://www.openstreetmap.org/copyright – Kacheln mit Planetiler im OpenMapTiles-Schema,
+   © OpenMapTiles, CC BY 4.0. Suchindex aus demselben Auszug (Geofabrik, Schleswig-Holstein).
+5) Planetiler (nur Werkzeug beim Kachelbau, nicht in der App) – Apache 2.0.
