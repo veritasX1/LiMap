@@ -51,6 +51,12 @@ data class Farbsatz(
     val wasserText: String,
     /** Breite der Bahnlinien als Vielfaches (ÖPNV hebt sie hervor). */
     val bahnBreite: Double = 1.0,
+    /** Ohne Beschriftung (Schwarzplan). */
+    val beschriftung: Boolean = true,
+    /** Wohngebiete nur in der Übersicht zeigen und bis zu diesem Zoom ausblenden (Schwarzplan: Siedlungsflächen). */
+    val wohngebietBisZoom: Double? = null,
+    /** Bedienelemente immer dunkel, unabhängig vom System (Nacht). */
+    val dunkleBedienung: Boolean = false,
 )
 
 object Stil {
@@ -109,10 +115,12 @@ object Stil {
         autobahn = "#FFFFFF", autobahnRand = "#D0D0D0", hauptstrasse = "#FFFFFF", strasse = "#FFFFFF", strassenRand = "#E0E0E0",
         weg = "#EEEEEE", bahn = "#DDDDDD", grenze = "#CCCCCC", text = "#555555", textLeise = "#999999",
         textHalo = "#FFFFFF", wasserText = "#999999",
-    )
+        // Ohne Schrift; in der Übersicht Siedlungsflächen schwarz, ab Stadtzoom nur Gebäude (Michelle 0.1.22)
+        beschriftung = false, wohngebietBisZoom = 14.0,
+    ).let { it.copy(wohngebiet = "#111111") }
     val SCHWARZPLAN_DUNKEL = SCHWARZPLAN.copy(
         name = "Schwarzplan dunkel", land = "#000000", wasser = "#1A1A1A", wald = "#000000", gruen = "#000000",
-        acker = "#000000", sand = "#000000", wohngebiet = "#000000", gewerbe = "#000000", gebaeude = "#F2F2F2",
+        acker = "#000000", sand = "#000000", wohngebiet = "#F2F2F2", gewerbe = "#000000", gebaeude = "#F2F2F2",
         gebaeudeRand = "#F2F2F2", autobahn = "#000000", autobahnRand = "#333333", hauptstrasse = "#000000",
         strasse = "#000000", strassenRand = "#262626", weg = "#1A1A1A", bahn = "#222222", grenze = "#333333",
         text = "#AAAAAA", textLeise = "#666666", textHalo = "#000000", wasserText = "#666666",
@@ -124,7 +132,7 @@ object Stil {
         sand = "#100707", wohngebiet = "#0E0606", gewerbe = "#0F0707", gebaeude = "#1A0A0A", gebaeudeRand = "#220C0C",
         autobahn = "#5A1A14", autobahnRand = "#3A100C", hauptstrasse = "#3A1410", strasse = "#2A0E0B", strassenRand = "#1A0909",
         weg = "#2A0E0B", bahn = "#2E100C", grenze = "#3A1410", text = "#B8443A", textLeise = "#7A2C26",
-        textHalo = "#0A0505", wasserText = "#7A2C26",
+        textHalo = "#0A0505", wasserText = "#7A2C26", dunkleBedienung = true,
     )
 
     /** „Hoher Kontrast“: kräftige Linien, dunkle Schrift, große Unterschiede (1199a10a). */
@@ -169,7 +177,9 @@ object Stil {
 
         // Flächen von unten nach oben
         ebene("landnutzung-wohnen", "fill", "landuse", klasse("residential", "suburb", "neighbourhood"),
-            JSONObject().put("fill-color", f.wohngebiet))
+            JSONObject().put("fill-color", f.wohngebiet).apply {
+                f.wohngebietBisZoom?.let { put("fill-opacity", zoomLinear((it - 2).toInt() to 1.0, it.toInt() to 0.0)) }
+            })
         ebene("landnutzung-gewerbe", "fill", "landuse", klasse("commercial", "industrial", "retail", "railway"),
             JSONObject().put("fill-color", f.gewerbe))
         ebene("landbedeckung-acker", "fill", "landcover", klasse("farmland"),
@@ -221,6 +231,21 @@ object Stil {
             .put("line-width", zoomLinear(5 to 0.8, 12 to 2.0)))
 
         // Beschriftung: Glyphen liegen in assets/schrift (Noto Sans, OFL), nichts aus dem Netz
+        if (f.beschriftung) beschriften(f, ::ebene)
+
+        return JSONObject()
+            .put("version", 8)
+            .put("glyphs", "asset://schrift/{fontstack}/{range}.pbf")
+            .put("name", f.name)
+            .put("sources", JSONObject().put("omt", quelle))
+            .put("layers", ebenen)
+            .toString()
+    }
+
+    private fun beschriften(
+        f: Farbsatz,
+        ebene: (String, String, String?, Any?, JSONObject, JSONObject?, Int?) -> Unit,
+    ) {
         val name = JSONArray("""["coalesce", ["get", "name:de"], ["get", "name_de"], ["get", "name"]]""")
         fun schrift(farbe: String, groesse: Any, schnitt: String = "Regular") = Pair(
             JSONObject()
@@ -230,25 +255,17 @@ object Stil {
             JSONObject().put("text-color", farbe).put("text-halo-color", f.textHalo).put("text-halo-width", 1.5),
         )
         schrift(f.wasserText, zoomLinear(8 to 11.0, 16 to 15.0), "Italic").let { (l, p) ->
-            ebene("name-wasser", "symbol", "water_name", null, p, l)
+            ebene("name-wasser", "symbol", "water_name", null, p, l, null)
         }
         schrift(f.textLeise, zoomLinear(13 to 10.0, 18 to 14.0)).let { (l, p) ->
             l.put("symbol-placement", "line").put("text-max-angle", 30)
-            ebene("name-strasse", "symbol", "transportation_name", null, p, l, minzoom = 13)
+            ebene("name-strasse", "symbol", "transportation_name", null, p, l, 13)
         }
         for ((klassen, groesse, schnitt) in ORTE) {
             schrift(f.text, groesse, schnitt).let { (l, p) ->
-                ebene("name-ort-${klassen.first()}", "symbol", "place", klasse(*klassen), p, l)
+                ebene("name-ort-${klassen.first()}", "symbol", "place", klasse(*klassen), p, l, null)
             }
         }
-
-        return JSONObject()
-            .put("version", 8)
-            .put("glyphs", "asset://schrift/{fontstack}/{range}.pbf")
-            .put("name", f.name)
-            .put("sources", JSONObject().put("omt", quelle))
-            .put("layers", ebenen)
-            .toString()
     }
 
     private val RUNDE_ENDEN = JSONObject().put("line-cap", "round").put("line-join", "round")

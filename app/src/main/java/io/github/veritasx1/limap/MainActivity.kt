@@ -106,7 +106,7 @@ fun kartenDatei(context: android.content.Context) = File(context.getExternalFile
 @Composable
 private fun LiMapOberflaeche() {
     val context = LocalContext.current
-    val dunkel = isSystemInDarkTheme()
+    val systemDunkel = isSystemInDarkTheme()
     val datei = remember { kartenDatei(context) }
     val vorhanden = remember { datei.isFile }
     var karte by remember { mutableStateOf<MapLibreMap?>(null) }
@@ -116,6 +116,8 @@ private fun LiMapOberflaeche() {
     // Alle Glasflächen brechen die lebende Karte (Olaf 26.10.: „liquid glass, genau wie bei allen anderen elementen“)
     val glas = rememberLiGlasQuelle()
     var modus by remember { mutableStateOf(Kartenmodi.gespeichert(context)) }
+    // Kartenfarben folgen dem System; Bedienelemente bei „Nacht“ immer dunkel (1199a10a: helles Glas blendete)
+    val dunkel = systemDunkel || modus.farben(systemDunkel).dunkleBedienung
     var modiOffen by rememberSaveable { mutableStateOf(false) }
     val toenung = glasToenung(dunkel)
     // Breite, Länge, Zoom, Richtung, Neigung – übersteht Neuaufbau und Prozessende (355fc1f3)
@@ -147,7 +149,7 @@ private fun LiMapOberflaeche() {
 
         LaunchedEffect(karte, dunkel, modus) {
             val k = karte ?: return@LaunchedEffect
-            val farben = modus.farben(dunkel)
+            val farben = modus.farben(systemDunkel)
             k.setStyle(Style.Builder().fromJson(Stil.json(farben, datei.absolutePath))) { geladen ->
                 stil = geladen
                 // War der Standort schon erlaubt, gleich anzeigen (ohne Kamera zu bewegen)
@@ -332,6 +334,9 @@ val GLAS_FROST = 0.dp
 fun glasToenung(dunkel: Boolean): Int = if (dunkel) 0x96000000.toInt() else 0x8CFFFFFF.toInt()
 
 /** Nennungskapsel: kräftiger getönt, damit Ortsnamen dahinter nicht als Schatten lesbar sind (Flintbek, 0.1.10). */
+/** Kartenmodi-Blatt: fast deckend, damit keine Kartennamen durchlaufen (0.1.22, Nacht). */
+fun blattToenung(dunkel: Boolean): Int = if (dunkel) 0xF0101012.toInt() else 0xF0F7F7F9.toInt()
+
 fun nennungToenung(dunkel: Boolean): Int = if (dunkel) 0xC8000000.toInt() else 0xC8FFFFFF.toInt()
 
 /** Breiter als das Randband der Linse, damit es außerhalb des Bildschirms liegt. */

@@ -50,6 +50,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicText
 import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.withFrameNanos
+import android.os.SystemClock
+import android.util.Log
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import android.os.CancellationSignal
@@ -100,6 +103,8 @@ class SuchkartenZustand(stufe: Stufe) {
     var stufe by androidx.compose.runtime.mutableStateOf(stufe)
     /** Gewählter Treffer: Die Karte zeigt dann die Ortskarte statt der Suche (c59661d7, Grundform). */
     var gewaehlt by androidx.compose.runtime.mutableStateOf<Treffer?>(null)
+    /** Zeitpunkt des letzten Tastendrucks (uptimeMillis), für die Messkette im logcat. */
+    var tippZeit = 0L
     /** Eingegebener Suchtext. */
     var anfrage by androidx.compose.runtime.mutableStateOf("")
     internal val hoehe = Animatable(0f)
@@ -132,6 +137,7 @@ private val FLACH_HOEHE = 61.dp
 private val FLACH_GRABBER_OBEN = 3.5.dp
 private val FLACH_FELD = 34.dp
 private val FLACH_INNEN = 13.dp
+private val FLACH_INNEN_OBEN = 13.5.dp
 private val BLATT_SEITE = 7.dp
 /** In „groß“ fast randlos (iPhone-Video: ≈ 1 pt). */
 private val GROSS_SEITE = 1.dp
@@ -280,9 +286,9 @@ fun Suchkarte(
             }
             return@Column
         }
-        // Flach: Feld mittig im Rest der Leiste; ab mittel oben unter dem Grabber
-        val rest = FLACH_HOEHE - (grabberOben + GRABBER_H + 3.dp) - feld
-        Box(Modifier.height(mische(rest / 2, 6.dp, t)))
+        // Flach rundum ≈ 13,5 dp Rand, der Grabber liegt im oberen Rand (iPhone; 0.1.21 war oben 18 dp, Olaf:
+        // „ungleichmäßig dicker rahmen“); ab mittel 6 dp unter dem Grabber
+        Box(Modifier.height(mische(FLACH_INNEN_OBEN - (FLACH_GRABBER_OBEN + GRABBER_H + 3.dp), 6.dp, t)))
         Row(
             Modifier.padding(horizontal = innen).fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -307,7 +313,7 @@ fun Suchkarte(
                 }
                 BasicTextField(
                     zustand.anfrage,
-                    { zustand.anfrage = it },
+                    { zustand.tippZeit = SystemClock.uptimeMillis(); zustand.anfrage = it },
                     Modifier
                         .weight(1f)
                         .padding(end = 12.dp)
@@ -360,9 +366,18 @@ fun Suchkarte(
             // Eine ältere Abfrage abbrechen, sobald weitergetippt wird; sonst warten neue auf sie (0.1.20)
             val abbruch = CancellationSignal()
             currentCoroutineContext()[Job]?.invokeOnCompletion { if (it != null) abbruch.cancel() }
-            treffer = try {
+            val neu = try {
                 withContext(Dispatchers.IO) { suche.suchen(zustand.anfrage, ort, abbruch = abbruch) }
-            } catch (e: OperationCanceledException) { return@LaunchedEffect }
+            } catch (e: OperationCanceledException) {
+                Log.d("LiMapSuche", "„${zustand.anfrage}“ abgebrochen nach ${SystemClock.uptimeMillis() - zustand.tippZeit} ms")
+                return@LaunchedEffect
+            }
+            // Messkette für Michelle: Taste → Abfrage fertig → Liste im Bild (logcat -s LiMapSuche)
+            val fertig = SystemClock.uptimeMillis() - zustand.tippZeit
+            treffer = neu
+            withFrameNanos { }
+            withFrameNanos { }
+            Log.d("LiMapSuche", "„${zustand.anfrage}“ Taste→Abfrage ${fertig} ms, Taste→Bild ${SystemClock.uptimeMillis() - zustand.tippZeit} ms")
         }
         if (zustand.stufe != Stufe.FLACH && zustand.anfrage.isNotBlank()) {
             val text = Color(if (dunkel) 0xFFFFFFFF else 0xFF000000)
@@ -382,7 +397,7 @@ fun Suchkarte(
                 )
             }
             LazyColumn(Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp)) {
-                items(treffer) { t ->
+                items(treffer, key = { "${it.art}|${it.name}|${it.lat}|${it.lon}" }) { t ->
                     val ort = nahe()
                     Row(
                         Modifier

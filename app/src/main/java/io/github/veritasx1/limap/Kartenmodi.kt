@@ -119,7 +119,7 @@ object Kartenmodi {
         )),
         Kategorie("Historisch", listOf(
             folgt("portolan", "Portolan"), folgt("kupferstich", "Kupferstich"), folgt("mercator", "Mercator"),
-            folgt("generalstab", "Generalstab"), folgt("messtisch", "Messtischblatt"), folgt("tk25", "TK25 70er"),
+            folgt("generalstab", "General\u00ADstab"), folgt("messtisch", "Mess\u00ADtisch\u00ADblatt"), folgt("tk25", "TK25 70er"),
             folgt("schulatlas", "Schulatlas"), folgt("zeitreise", "Zeitreise"),
         )),
         Kategorie("Militärisch", listOf(folgt("mgrs", "MGRS-Gitter"), folgt("mtk50", "MTK 50"))),
@@ -177,7 +177,8 @@ fun KartenmodiBlatt(
             .fillMaxWidth()
             .liBlattFlaeche()
             // Kräftig getönt wie die Nennungskapsel, damit Namen darunter nicht scharf durchscheinen (Kleinhavighorst, 0.1.12)
-            .liGlasFlaeche(glas, RoundedCornerShape(BLATT_ECKE), LiGlas.GROSS, nennungToenung(dunkel), dunkel, frost = GLAS_FROST)
+            // Fast deckend: über bunten Stilen (Nacht) liefen sonst Kartennamen zwischen den Kacheln durch (0.1.22)
+            .liGlasFlaeche(glas, RoundedCornerShape(BLATT_ECKE), LiGlas.GROSS, blattToenung(dunkel), dunkel, frost = GLAS_FROST)
             // Tipps auf das Blatt nicht an die Karte darunter durchreichen
             .clickable(interactionSource = null, indication = null) {},
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -211,7 +212,7 @@ fun KartenmodiBlatt(
                     horizontalArrangement = Arrangement.spacedBy(KACHEL_ABSTAND),
                 ) {
                     items(kategorie.modi, key = { it.id }) { modus ->
-                        Kachel(modus, modus.id == gewaehlt.id, vorschauen[modus.id], text, grau, blau) {
+                        Kachel(modus, modus.id == gewaehlt.id, vorschauen[modus.id], text, grau, blau, dunkel) {
                             if (modus.verfuegbar) waehlen(modus)
                         }
                     }
@@ -228,7 +229,8 @@ fun KartenmodiBlatt(
 
 @Composable
 private fun Kachel(
-    modus: Kartenmodus, gewaehlt: Boolean, bild: Bitmap?, text: Color, grau: Color, blau: Color, tippen: () -> Unit,
+    modus: Kartenmodus, gewaehlt: Boolean, bild: Bitmap?, text: Color, grau: Color, blau: Color, dunkel: Boolean,
+    tippen: () -> Unit,
 ) {
     val form = RoundedCornerShape(12.dp)
     Column(
@@ -247,7 +249,8 @@ private fun Kachel(
                 .size(KACHEL)
                 .liDruecken(form)
                 .clip(form)
-                .background(Color(if (modus.verfuegbar || bild != null) 0xFFD9D6CF else 0x33808080)),
+                // Leere Kacheln undurchsichtig grau (systemGray5)
+                .background(Color(if (modus.verfuegbar || bild != null) 0xFFD9D6CF else if (dunkel) 0xFF2C2C2E else 0xFFE5E5EA)),
         ) {
             if (bild != null) {
                 Image(bild.asImageBitmap(), null, Modifier.size(KACHEL), contentScale = ContentScale.Crop,
@@ -258,7 +261,10 @@ private fun Kachel(
         BasicText(
             modus.name,
             Modifier.padding(top = 6.dp),
+            maxLines = 2,
+            // Nur an weichen Trennstellen umbrechen („Mess-tisch-blatt“), nicht mitten im Wort
             style = TextStyle(
+                hyphens = androidx.compose.ui.text.style.Hyphens.Auto,
                 color = if (modus.verfuegbar) text else grau,
                 fontSize = 13.sp,
                 fontWeight = if (gewaehlt) FontWeight.SemiBold else FontWeight.Normal,
