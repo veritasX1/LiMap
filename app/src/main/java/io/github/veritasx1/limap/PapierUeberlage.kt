@@ -49,7 +49,7 @@ import kotlin.math.hypot
  * Papier über der Karte (0.1.44), statisch: Verlauf der Messungen (Michelle, Kiel z14,5, zu späte Bilder) –
  * Compose MULTIPLY ≈ 22 %, MapLibre-Raster ≈ 30 %, Compose SrcOver ≈ 20 %, ohne Papier ≤ 1,2 %. Die Last war das
  * Neuzeichnen der bildschirmgroßen Lage in jedem Bild (und in jeder Glasfläche, solange sie in der Glasquelle lag).
- * Jetzt wird jede Lage einmal in eine Bitmap gerendert (in halber Auflösung, als Ebene doppelt so groß, damit sie
+ * Jetzt werden beide Lagen einmal in eine Bitmap gerendert (in halber Auflösung, als Ebene doppelt so groß, damit sie
  * gedreht noch den Schirm deckt) und liegt als eigene Ebene über der Karte, außerhalb der Glasquelle. Beim
  * Verschieben ändern sich nur translation (modulo Kachel) und rotationZ – kein Neuzeichnen.
  */
@@ -61,8 +61,12 @@ class PapierLage {
     var drehung by mutableFloatStateOf(0f)
 }
 
-/** Kachelgrößen der beiden Lagen in Bildschirmpixeln (teilerfremd, wie die Asset-Kacheln 512 px). */
-private val LAGEN = listOf("fein.png" to 512, "fein2.png" to 662)
+/**
+ * Beide Asset-Kacheln vorab zu einer Bitmap verrechnet (0.1.45, Michelle: zwei Ebenen kosteten ≈ 10 %): fein.png
+ * mit 512 px, fein2.png auf 1024 px gestreckt – gemeinsame Periode 1024 px, also nur eine Ebene, die sich modulo
+ * 1024 verschieben lässt. Große Flecken gibt es nicht mehr, die längere Periode fällt nicht auf.
+ */
+private const val PERIODE = 1024
 
 @Composable
 fun PapierAnsicht(lage: PapierLage, modifier: Modifier = Modifier) {
@@ -72,35 +76,37 @@ fun PapierAnsicht(lage: PapierLage, modifier: Modifier = Modifier) {
     val breite = with(dichte) { konfig.screenWidthDp.dp.toPx() }
     val hoehe = with(dichte) { konfig.screenHeightDp.dp.toPx() }
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        for ((datei, kachel) in LAGEN) {
-            // deckt gedreht den Schirm: Diagonale plus eine Kachel zum Verschieben
-            val seite = ceil(hypot(breite, hoehe) + 2 * kachel).toInt()
-            val bild = remember(datei, seite) { kacheln(context, datei, kachel, seite) }
-            Image(
-                bild, null,
-                Modifier
-                    .requiredSize(with(dichte) { seite.toDp() })
-                    .graphicsLayer {
-                        // nur Ebenen-Eigenschaften: verschieben (modulo Kachel) und drehen, ohne neu zu zeichnen
-                        translationX = ((lage.x % kachel) + kachel) % kachel - kachel / 2f
-                        translationY = ((lage.y % kachel) + kachel) % kachel - kachel / 2f
-                        rotationZ = lage.drehung
-                    },
-                contentScale = ContentScale.FillBounds,
-            )
-        }
+        // deckt gedreht den Schirm: Diagonale plus eine Periode zum Verschieben
+        val seite = ceil(hypot(breite, hoehe) + 2 * PERIODE).toInt()
+        val bild = remember(seite) { kacheln(context, seite) }
+        Image(
+            bild, null,
+            Modifier
+                .requiredSize(with(dichte) { seite.toDp() })
+                .graphicsLayer {
+                    // nur Ebenen-Eigenschaften: verschieben (modulo Periode) und drehen, ohne neu zu zeichnen
+                    translationX = ((lage.x % PERIODE) + PERIODE) % PERIODE - PERIODE / 2f
+                    translationY = ((lage.y % PERIODE) + PERIODE) % PERIODE - PERIODE / 2f
+                    rotationZ = lage.drehung
+                },
+            contentScale = ContentScale.FillBounds,
+        )
     }
 }
 
-/** Füllt eine Bitmap der Kantenlänge [seite]/2 mit der Kachel (halbe Auflösung; als Ebene doppelt so groß). */
-private fun kacheln(context: Context, datei: String, kachel: Int, seite: Int): androidx.compose.ui.graphics.ImageBitmap {
-    val quelle = context.assets.open("papier/$datei").use { BitmapFactory.decodeStream(it) }
+/** Füllt eine Bitmap der Kantenlänge [seite]/2 mit beiden Kacheln übereinander (halbe Auflösung; als Ebene doppelt so groß). */
+private fun kacheln(context: Context, seite: Int): androidx.compose.ui.graphics.ImageBitmap {
     val halb = seite / 2
     val b = android.graphics.Bitmap.createBitmap(halb, halb, android.graphics.Bitmap.Config.ARGB_8888)
-    val shader = BitmapShader(quelle, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT).apply {
-        // Asset-Kachel ist 512 px; auf [kachel] Bildschirmpixel gestreckt, in halber Auflösung abgelegt
-        setLocalMatrix(Matrix().apply { setScale(kachel / 512f / 2f, kachel / 512f / 2f) })
+    val leinwand = android.graphics.Canvas(b)
+    for ((datei, kachel) in listOf("fein.png" to 512, "fein2.png" to PERIODE)) {
+        val quelle = context.assets.open("papier/$datei").use { BitmapFactory.decodeStream(it) }
+        val shader = BitmapShader(quelle, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT).apply {
+            // Asset-Kachel ist 512 px; auf [kachel] Bildschirmpixel gestreckt, in halber Auflösung abgelegt
+            setLocalMatrix(Matrix().apply { setScale(kachel / 512f / 2f, kachel / 512f / 2f) })
+        }
+        leinwand.drawRect(0f, 0f, halb.toFloat(), halb.toFloat(), Paint().apply { this.shader = shader; isFilterBitmap = true })
+        quelle.recycle()
     }
-    android.graphics.Canvas(b).drawRect(0f, 0f, halb.toFloat(), halb.toFloat(), Paint().apply { this.shader = shader; isFilterBitmap = true })
     return b.asImageBitmap()
 }
