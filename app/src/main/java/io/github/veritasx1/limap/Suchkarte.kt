@@ -43,6 +43,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -72,6 +85,8 @@ enum class Stufe(val name_: String) { FLACH("flach"), MITTEL("mittel"), GROSS("g
 @Stable
 class SuchkartenZustand(stufe: Stufe) {
     var stufe by androidx.compose.runtime.mutableStateOf(stufe)
+    /** Eingegebener Suchtext. */
+    var anfrage by androidx.compose.runtime.mutableStateOf("")
     internal val hoehe = Animatable(0f)
     /** Höhe der Karte samt unterem Rand in dp, für Elemente darüber. */
     var oberkante by androidx.compose.runtime.mutableStateOf(BLATT_UNTEN + FLACH_HOEHE)
@@ -91,9 +106,12 @@ private val BLATT_UNTEN = 8.dp
 private val BLATT_ECKE = 38.dp
 private val GRABBER_B = 60.dp
 private val GRABBER_H = 4.dp
-private val GRABBER_OBEN = 6.dp
-private val FELD_HOEHE = 48.dp
-private val FLACH_HOEHE = GRABBER_OBEN + GRABBER_H + 8.dp + FELD_HOEHE + 14.dp
+private val GRABBER_OBEN = 5.dp
+private val GRABBER_UNTEN = 3.dp
+private val FELD_HOEHE = 40.dp
+private val FELD_UNTEN = 8.dp
+/** Flache Stufe ≈ 60 pt am iPhone (Michelle, vorläufig ±3 pt); Unterkante ≈ 30 pt = Gestenleiste + 8 dp. */
+private val FLACH_HOEHE = GRABBER_OBEN + GRABBER_H + GRABBER_UNTEN + FELD_HOEHE + FELD_UNTEN
 private const val MITTEL_ANTEIL = 0.45f
 /** Querformat: Karte links wie Apple, feste Breite. */
 private val QUER_BREITE = 380.dp
@@ -121,14 +139,18 @@ fun Suchkarte(
     val mittelPx = (with(dichte) { frei.toPx() } * MITTEL_ANTEIL).coerceIn(flachPx, grossPx)
     fun ziel(s: Stufe) = when (s) { Stufe.FLACH -> flachPx; Stufe.MITTEL -> mittelPx; Stufe.GROSS -> grossPx }
 
+    // Grenzen, damit eine Feder mit viel Schwung nicht unter die flache Stufe schießt (a2200c42: Höhe negativ)
+    zustand.hoehe.updateBounds(flachPx * 0.9f, grossPx * 1.03f)
+
     fun einrasten(s: Stufe, tempo: Float = 0f) {
         zustand.stufe = s
-        bereich.launch { zustand.hoehe.animateTo(ziel(s), LiBewegung.KNAPP.spec(), initialVelocity = tempo) }
+        val begrenzt = tempo.coerceIn(-6000f, 6000f)
+        bereich.launch { zustand.hoehe.animateTo(ziel(s), LiBewegung.KNAPP.spec(), initialVelocity = begrenzt) }
     }
 
     // Erster Aufbau und geänderte Fenstergröße (Drehen): ohne Bewegung auf die Stufe
     LaunchedEffect(flachPx, mittelPx, grossPx) { zustand.hoehe.snapTo(ziel(zustand.stufe)) }
-    zustand.oberkante = with(dichte) { zustand.hoehe.value.toDp() } + BLATT_UNTEN
+    zustand.oberkante = with(dichte) { zustand.hoehe.value.coerceAtLeast(0f).toDp() } + BLATT_UNTEN
 
     val ziehen = rememberDraggableState { d ->
         bereich.launch { zustand.hoehe.snapTo((zustand.hoehe.value - d).coerceIn(flachPx * 0.9f, grossPx * 1.03f)) }
@@ -162,7 +184,7 @@ fun Suchkarte(
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(GRABBER_OBEN + GRABBER_H + 8.dp)
+                .height(GRABBER_OBEN + GRABBER_H + GRABBER_UNTEN)
                 .semantics {
                     contentDescription = "Größe ändern"
                     stateDescription = zustand.stufe.name_
@@ -182,20 +204,23 @@ fun Suchkarte(
                     .background(grabberFarbe, RoundedCornerShape(GRABBER_H / 2))
             )
         }
-        // Suchfeld: nur graue Lupe (Olaf 26.10.); Eingabe folgt mit der Offline-Suche (3f4fa0a6)
-        Box(
+        // Suchfeld: graue Lupe ohne Platzhalter (Olaf 26.10.), echte Eingabe mit Tastatur. Antippen öffnet die Karte
+        // groß; rutscht sie wieder auf flach, geht die Tastatur zu. Treffer folgen mit der Offline-Suche (3f4fa0a6)
+        val fokus = remember { FocusRequester() }
+        val fokusVerwalter = LocalFocusManager.current
+        var hatFokus by remember { mutableStateOf(false) }
+        LaunchedEffect(zustand.stufe) { if (zustand.stufe == Stufe.FLACH && hatFokus) fokusVerwalter.clearFocus() }
+        val textFarbe = Color(if (dunkel) 0xFFFFFFFF else 0xFF000000)
+        Row(
             Modifier
                 .padding(horizontal = 16.dp)
                 .fillMaxWidth()
                 .height(FELD_HOEHE)
                 .background(Color(if (dunkel) 0x1FFFFFFF else 0x14000000), RoundedCornerShape(FELD_HOEHE / 2))
-                .semantics { contentDescription = "Suchen" }
-                .clickable(interactionSource = null, indication = null) {
-                    if (zustand.stufe != Stufe.GROSS) einrasten(Stufe.GROSS)
-                },
-            contentAlignment = Alignment.CenterStart,
+                .clickable(interactionSource = null, indication = null) { fokus.requestFocus() },
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Canvas(Modifier.padding(start = 14.dp).size(20.dp)) {
+            Canvas(Modifier.padding(start = 14.dp, end = 8.dp).size(20.dp)) {
                 val r = size.minDimension * 0.34f
                 val m = Offset(r + 1.5.dp.toPx(), r + 1.5.dp.toPx())
                 val b = 2.2.dp.toPx()
@@ -203,6 +228,24 @@ fun Suchkarte(
                 val d = r * 0.7071f
                 drawLine(lupe, Offset(m.x + d, m.y + d), Offset(size.width - 1.dp.toPx(), size.height - 1.dp.toPx()), b, StrokeCap.Round)
             }
+            BasicTextField(
+                zustand.anfrage,
+                { zustand.anfrage = it },
+                Modifier
+                    .weight(1f)
+                    .padding(end = 14.dp)
+                    .focusRequester(fokus)
+                    .onFocusChanged { f ->
+                        hatFokus = f.isFocused
+                        if (f.isFocused && zustand.stufe != Stufe.GROSS) einrasten(Stufe.GROSS)
+                    }
+                    .semantics { contentDescription = "Suchen" },
+                singleLine = true,
+                textStyle = TextStyle(color = textFarbe, fontSize = 17.sp),
+                cursorBrush = SolidColor(Color(if (dunkel) 0xFF0A84FF else 0xFF007AFF)),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { fokusVerwalter.clearFocus() }),
+            )
         }
     }
 }

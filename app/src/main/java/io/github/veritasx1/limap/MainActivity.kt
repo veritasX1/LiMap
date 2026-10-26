@@ -187,7 +187,9 @@ private fun LiMapOberflaeche() {
         // Namensnennung fest an der Karte, 10 dp über der Suchkarte (HIG maps, e0eb70a8); Tipp öffnet später die
         // Quellenseite (554c0a8b). Auf kleiner Glaskapsel, weil Kartennamen nicht ausweichen können (Ottendorf).
         // Mittig zwischen den Knopfspalten (0c9698bb); umbrechen bei großer Schrift. Bei großer Suchkarte verdeckt.
-        BasicText(
+        // Nur sichtbar, solange über der Suchkarte Platz ist; in „groß“ stand sie sonst in der Statusleiste
+        val nennungFrei = quer || (suche.stufe != Stufe.GROSS && suche.oberkante + 40.dp < maxHeight - unten - oben)
+        if (nennungFrei) BasicText(
             Stil.NAMENSNENNUNG,
             Modifier
                 .align(Alignment.BottomCenter)
