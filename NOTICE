@@ -19,4 +19,11 @@ Fremde Bestandteile und Daten:
    https://creativecommons.org/licenses/by/4.0 – INSPIRE-Downloaddienst „INSPIRE WFS SH Flurstücke/Grundstücke ALKIS“
    (service.gdi-sh.de/SH_INSPIREDOWNLOAD_AI_CP_ALKIS, Lizenz laut Capabilities ows:Fees, abgerufen 26.10.2026).
    Übernommen nur Flurstückskennzeichen, Flurnummer und Umriss; keine Eigentümerangaben.
-7) Planetiler (nur Werkzeug beim Kachelbau, nicht in der App) – Apache 2.0.
+7) Tiefen für die Seekarten (daten/tiefen – nicht im Repo), abgerufen 26.10.2026:
+   – BSH-Bathymetrie Nord- und Ostsee (DGM 50 m, UTM32): „Quelle: Bundesamt für Seeschifffahrt und Hydrographie“,
+     Datenlizenz Deutschland – Namensnennung – Version 2.0 (https://www.govdata.de/dl-de/by-2-0), laut ATOM-Feed
+     gdi.bsh.de/de/feed/Elevation-Bathymetry.xml; in LiMap verändert (Tiefenzonen, -linien, Lotungen) – „Daten geändert“.
+   – EMODnet Digital Bathymetry (DTM 2024), Ausschnitt 53,3–55,4° N, 7,0–11,8° O über erddap.emodnet.eu
+     (bathymetry_dtm_2024), CC BY 4.0, DOI https://doi.org/10.12770/cf51df64-56f9-4a99-b1aa-36b8d7b743a1.
+   Beide: nicht zur Navigation.
+8) Planetiler (nur Werkzeug beim Kachelbau, nicht in der App) – Apache 2.0.
