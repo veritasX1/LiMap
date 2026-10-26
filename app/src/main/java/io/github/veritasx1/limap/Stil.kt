@@ -316,12 +316,13 @@ object Stil {
      * Uferschraffur, Äcker in Ockerstreifen, weit gesperrte Namen. Rote Kirchen brauchen die Zusatzschicht.
      */
     val BIEDERMEIER = HELL.copy(
-        name = "Biedermeier 1830", route = "#1F5FBF", land = "#E6D7AC", wasser = "#A3AEB2", wald = "#6E7A3A", gruen = "#C9C48A",
-        park = "#7E8A48", acker = "#D9C38A", sand = "#E3D3A2", wohngebiet = "#E9C4B6", gewerbe = "#E3BBAE",
-        gebaeude = "#DFA9A0", gebaeudeRand = "#7A4A40",
+        name = "Biedermeier 1830", route = "#1F5FBF", land = "#E6D7AC", wasser = "#A9B3B6", wald = "#6E7A3A", gruen = "#C9C48A",
+        park = "#7E8A48", acker = "#D9C38A", sand = "#E3D3A2", wohngebiet = "#EAD0C0", gewerbe = "#E6CABA",
+        gebaeude = "#E2B4A8", gebaeudeRand = "#8A5A4C",
         autobahn = "#E6D7AC", autobahnRand = "#3A2E26", hauptstrasse = "#E6D7AC", strasse = "#E6D7AC", strassenRand = "#3A2E26",
         weg = "#3A2E26", bahn = "#2A2018", grenze = "#8A3A3A", text = "#2A2018", textLeise = "#3A2E26", textHalo = "#E6D7AC",
-        wasserText = "#2A2018", papier = true, wasserSchraffur = true, uferLinie = "#4E5A60", waldMuster = true,
+        // Wasser ruhig graublau mit Schattenlinie am Ufer, ohne Schraffur (Michelle nach Bornemann)
+        wasserText = "#2A2018", papier = true, uferLinie = "#5E686C", waldMuster = true,
         parkBaumschlag = true, ackerStreifen = true, gesperrteStadtteile = true,
         schriftOrt = FELL, schriftStadt = FELL, schriftKursiv = FELL,
     )
@@ -349,8 +350,8 @@ object Stil {
             ebenen.put(e)
         }
 
-        ebene("hintergrund", "background", null, null, JSONObject().put("background-color", f.land)
-            .apply { if (f.papier) put("background-pattern", Muster.PAPIER) })
+        // Papier: eine Compose-Lage über der Karte (PapierLage), nicht im Stil
+        ebene("hintergrund", "background", null, null, JSONObject().put("background-color", f.land))
 
         // Flächen von unten nach oben
         if (!f.nurKueste) ebene("landnutzung-wohnen", "fill", "landuse", klasse("residential", "suburb", "neighbourhood"),
@@ -395,9 +396,7 @@ object Stil {
             .put("line-width", zoomLinear(6 to 3.0, 10 to 7.0, 14 to 12.0)), null, null)
         if (f.planquadrate) ebenen.put(planquadrate(quellen, f))
         if (f.rumben) ebenen.put(rumben(quellen))
-        // Papier über allen Flächen, Wasser und Straßen (Olaf: „viele historische karten waren ja auch papier“)
-        if (f.papier) ebene("papier-flecken", "background", null, null, JSONObject().put("background-pattern", Muster.PAPIER_FLECKEN), null, null)
-        if (f.papier || f.papierUeber) ebene("papier-ueber", "background", null, null, JSONObject().put("background-pattern", Muster.PAPIER_UEBER), null, null)
+
 
         // Beschriftung: Glyphen liegen in assets/schrift (Noto Sans, OFL), nichts aus dem Netz
         if (f.beschriftung) beschriften(f, ::ebene)
