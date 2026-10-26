@@ -16,6 +16,35 @@ RANG_ORT = {"city": 100, "town": 85, "village": 65, "suburb": 60, "borough": 60,
 RANG = {"poi": 30, "strasse": 25, "adresse": 10}
 ZELLE = 0.05  # Grad, Raster für die Ortssuche
 
+# Deutsche Suchwörter je OSM-Wert, damit „bus kiel“ oder „apotheke“ findet (3f4fa0a6, Michelle 26.10.)
+KATEGORIE_WOERTER = {
+    "bus_stop": "bus bushaltestelle haltestelle", "platform": "haltestelle bahnsteig bus bahn",
+    "stop_position": "haltestelle bus bahn", "station": "bahnhof station bahn", "halt": "haltepunkt bahn bahnhof",
+    "restaurant": "restaurant essen", "cafe": "cafe kaffee", "fast_food": "imbiss essen", "bar": "bar kneipe",
+    "pub": "kneipe bar", "supermarket": "supermarkt einkaufen lebensmittel", "bakery": "bäckerei backen",
+    "pharmacy": "apotheke", "hospital": "krankenhaus klinik", "doctors": "arzt arztpraxis", "dentist": "zahnarzt",
+    "school": "schule", "kindergarten": "kindergarten kita", "fuel": "tankstelle tanken", "parking": "parkplatz parken",
+    "bank": "bank geld", "atm": "geldautomat bank geld", "post_office": "post", "police": "polizei",
+    "fire_station": "feuerwehr", "townhall": "rathaus", "library": "bücherei bibliothek",
+    "place_of_worship": "kirche gotteshaus", "hotel": "hotel übernachten", "guest_house": "pension übernachten",
+    "museum": "museum", "attraction": "sehenswürdigkeit", "viewpoint": "aussicht aussichtspunkt",
+    "playground": "spielplatz", "park": "park", "swimming_pool": "schwimmbad baden", "beach": "strand baden",
+    "camp_site": "camping campingplatz", "marina": "hafen marina", "toilets": "toilette wc",
+    "charging_station": "ladesäule laden strom", "taxi": "taxi", "ferry_terminal": "fähre fähranleger",
+    "cinema": "kino", "theatre": "theater", "ice_cream": "eis eiscafé", "kiosk": "kiosk", "hairdresser": "friseur",
+    "car_repair": "werkstatt autowerkstatt", "veterinary": "tierarzt", "city_gate": "stadttor tor wahrzeichen",
+    "castle": "schloss burg", "monument": "denkmal", "memorial": "gedenkstätte denkmal", "lighthouse": "leuchtturm",
+}
+GRUPPEN_WOERTER = {"amenity": "", "shop": "geschäft laden", "tourism": "tourismus", "historic": "historisch",
+                   "railway": "bahn", "public_transport": "nahverkehr", "leisure": "freizeit"}
+# Wahrzeichen vor Geschäften gleichen Namens (holstentor → Holstentor vor Holstentörn)
+RANG_POI = {"tourism": 40, "historic": 40, "railway": 35, "public_transport": 32}
+
+
+def ss(s):
+    # ß und ss gleichsetzen („dorfstrasse“ findet „Dorfstraße“)
+    return s.replace("ß", "ss").replace("ẞ", "SS")
+
 
 def abstand_km(a, b, c, d):
     x = math.radians(d - b) * math.cos(math.radians((a + c) / 2))
@@ -90,12 +119,16 @@ def main(ein, aus):
         DROP TABLE IF EXISTS treffer; DROP TABLE IF EXISTS suche; DROP TABLE IF EXISTS suche_kurz;
         CREATE TABLE treffer(id INTEGER PRIMARY KEY, art TEXT, name TEXT, zusatz TEXT, ort TEXT,
                              lat REAL, lon REAL, rang INTEGER, details TEXT);
-        CREATE VIRTUAL TABLE suche USING fts4(name, ort, tokenize=unicode61 "remove_diacritics=2", prefix="2,3");
+        CREATE VIRTUAL TABLE suche USING fts4(name, ort, kategorie, tokenize=unicode61 "remove_diacritics=2", prefix="2,3");
         -- Für 1–2 Zeichen: nur Orte ab Weiler, damit „k“ nicht Hunderttausende Treffer sortiert (0.1.19: 450 ms)
         CREATE VIRTUAL TABLE suche_kurz USING fts4(name, tokenize=unicode61 "remove_diacritics=2", prefix="1,2");
     """)
     def rang_von(z):
-        return RANG_ORT.get(z[2], 20) if z[0] == "ort" else RANG[z[0]]
+        if z[0] == "ort":
+            return RANG_ORT.get(z[2], 20)
+        if z[0] == "poi":
+            return RANG_POI.get(z[2].split("|")[0].split("=")[0], RANG["poi"])
+        return RANG[z[0]]
 
     # docid nach Rang absteigend: FTS4 liefert Treffer in docid-Reihenfolge, die App kann so nach den ersten
     # N Zeilen aufhören statt alle Treffer zu sortieren (0.1.20: „k“ auf dem g84 > 1 s)
@@ -104,7 +137,7 @@ def main(ein, aus):
         if art == "ort":
             rang, ort = RANG_ORT.get(zusatz, 20), ""
         else:
-            rang = RANG[art]
+            rang = rang_von((art, name, zusatz))
             teile = zusatz.split("|")
             ort = teile[-1].split(", ")[-1] if "|" in zusatz or art == "adresse" else ""
             # Postleitzahl vorn abtrennen, nur der Ortsname zählt für die Suche
@@ -113,9 +146,15 @@ def main(ein, aus):
                 ort = naechster_ort(lat, lon)
         db.execute("INSERT INTO treffer VALUES (?,?,?,?,?,?,?,?,?)",
                    (i, art, name, zusatz, ort, lat, lon, rang, details or None))
-        db.execute("INSERT INTO suche(docid, name, ort) VALUES (?,?,?)", (i, name, ort))
+        kategorie = ""
+        if art == "poi":
+            schluessel, _, wert = zusatz.split("|")[0].partition("=")
+            kategorie = (KATEGORIE_WOERTER.get(wert, "") + " " + GRUPPEN_WOERTER.get(schluessel, "")).strip()
+        elif art == "strasse":
+            kategorie = "strasse"
+        db.execute("INSERT INTO suche(docid, name, ort, kategorie) VALUES (?,?,?,?)", (i, ss(name), ss(ort), kategorie))
         if art == "ort" and rang >= 40:
-            db.execute("INSERT INTO suche_kurz(docid, name) VALUES (?,?)", (i, name))
+            db.execute("INSERT INTO suche_kurz(docid, name) VALUES (?,?)", (i, ss(name)))
     db.execute("INSERT INTO suche(suche) VALUES('optimize')")
     db.execute("INSERT INTO suche_kurz(suche_kurz) VALUES('optimize')")
     db.commit()

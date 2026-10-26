@@ -135,7 +135,8 @@ class Suche(context: Context) {
 
     fun suchen(anfrage: String, nahe: Pair<Double, Double>?, anzahl: Int = 30, abbruch: CancellationSignal? = null): List<Treffer> {
         val d = db ?: return emptyList()
-        val woerter = anfrage.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+        // ß = ss wie im Index (datenbank.py)
+        val woerter = anfrage.lowercase().replace("ß", "ss").split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
         if (woerter.isEmpty()) return emptyList()
         val beginn = android.os.SystemClock.elapsedRealtime()
         val ausdruck = woerter.joinToString(" ") { "$it*" }
@@ -165,7 +166,11 @@ class Suche(context: Context) {
         android.util.Log.d("LiMapSuche", "„$anfrage“ ${liste.size} Treffer in ${android.os.SystemClock.elapsedRealtime() - beginn} ms")
         // Rang zuerst, innerhalb gleichen Rangs der nähere Treffer; genauer Namensanfang hebt leicht
         return liste.sortedWith(
-            compareByDescending<Treffer> { it.rang + if (it.name.lowercase().startsWith(woerter[0])) 5 else 0 }
+            compareByDescending<Treffer> {
+                val name = it.name.lowercase().replace("ß", "ss")
+                // Voller Name gewinnt vor Nähe (holstentor → Holstentor), Namensanfang hebt leicht
+                it.rang + (if (name == woerter.joinToString(" ")) 50 else 0) + (if (name.startsWith(woerter[0])) 5 else 0)
+            }
                 .thenBy { t -> nahe?.let { abstandKm(it.first, it.second, t.lat, t.lon) } ?: 0.0 }
         // Doppelte Zeilen älterer Suchdateien nur einmal zeigen
         ).distinctBy { listOf(it.art, it.name, Math.round(it.lat * 1e5), Math.round(it.lon * 1e5)) }.take(anzahl)
