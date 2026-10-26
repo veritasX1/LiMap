@@ -351,10 +351,11 @@ object Stil {
      * Seekarte in BSH-Optik nach INT 1 (69d8fe79): Land gelblich, Tiefen in Blaustufen nach S-52-Tagfarben (DEPVS,
      * DEPMS, DEPMD, DEPDW aus OpenCPN chartsymbols.xml, laut Michelles Recherche), Watt grün (DEPIT), Küste CSTLN,
      * Tiefenlinien und Lotungen, Seezeichen vereinfacht. Ohne Hoheitszeichen, Kartennummern, Amtsvermerke; „nicht zur
-     * Navigation“ sichtbar.
+     * Navigation“ sichtbar. Wiesen, Wald und Parks in Landfarbe wie auf der amtlichen Karte (Michelle 26.10.: sonst
+     * grün wie das Watt, die Küste verschwand).
      */
     val SEEKARTE_BSH = HELL.copy(
-        name = "Seekarte (BSH-Art)", route = "#C8007F", land = "#F5E8B0", wasser = "#D4EAEE", wald = "#E8DCA0", gruen = "#83B295",
+        name = "Seekarte (BSH-Art)", route = "#C8007F", land = "#F5E8B0", wasser = "#D4EAEE", wald = "#F5E8B0", gruen = "#F5E8B0", park = "#F5E8B0",
         acker = "#F5E8B0", sand = "#EFDDA0", wohngebiet = "#EAD7A0", gewerbe = "#E5D29A", gebaeude = "#C9B47A", gebaeudeRand = "#8A7A50",
         autobahn = "#C9B47A", autobahnRand = "#6A5A3A", hauptstrasse = "#F5E8B0", strasse = "#F5E8B0", strassenRand = "#8A7A50",
         weg = "#8A7A50", bahn = "#3A3A3A", grenze = "#7A3E9D", text = "#1A1A1A", textLeise = "#3A3A3A", textHalo = "#F5E8B0",
