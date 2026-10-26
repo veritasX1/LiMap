@@ -23,6 +23,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -118,7 +120,9 @@ private fun LiMapOberflaeche() {
     val kamera = rememberSaveable { doubleArrayOf(54.3233, 10.1228, 11.0, 0.0, 0.0) }
     var zoom by remember { mutableStateOf(kamera[2]) }
 
-    Box(Modifier.fillMaxSize()) {
+    val suche = rememberSuchkartenZustand()
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
         KartenAnsicht(kamera, Modifier.fillMaxSize().liGlasQuelle(glas)) { karte = it }
 
         // Statusleiste auf Glas statt mitten in der Beschriftung (c40e0725): Leistenhöhe plus 6 dp
@@ -143,22 +147,28 @@ private fun LiMapOberflaeche() {
             onDispose { k?.removeOnCameraMoveListener(hoerer) }
         }
 
+        // Suchkarte mit Höhenstufen (bf5cf778); im Querformat links wie bei Apple
+        val quer = maxWidth > maxHeight
+        val unten = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val oben = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val linksFrei = if (quer) 7.5.dp + 380.dp + 16.dp else 0.dp
         // Bedienelemente wie Apple Karten iOS 27 (iPhone-Messung 26.10., 0c9698bb): zwei Spalten 16 dp über der
-        // Suchkarte, 22 dp vom Rand; links runde Knöpfe (Kompass, 2D/3D; Umsehen folgt mit Panoramax),
-        // rechts die Kapsel aus Kartenmodus und Standort. Unterkanten bündig.
-        val ueberSuche = SUCHE_UNTEN + SUCHE_HOEHE + KNOPF_UEBER_KARTE
-        // Solange die Kartenmodi offen sind, blendet Apple die Knopfspalten aus
-        if (!modiOffen) Column(
+        // Suchkarte (wandern mit ihr), 22 dp vom Rand; links runde Knöpfe (Kompass, 2D/3D; Umsehen folgt mit
+        // Panoramax), rechts die Kapsel aus Kartenmodus und Standort, Unterkanten bündig. Ausgeblendet, solange die
+        // Kartenmodi offen sind oder die Suchkarte groß ist (wie Apple).
+        val ueberSuche = (if (quer) 8.dp else suche.oberkante) + KNOPF_UEBER_KARTE
+        val knoepfe = !modiOffen && (quer || suche.stufe != Stufe.GROSS)
+        if (knoepfe) Column(
             Modifier.align(Alignment.BottomStart)
                 .navigationBarsPadding()
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))
-                .padding(start = KNOPF_RAND, bottom = ueberSuche),
+                .padding(start = linksFrei + KNOPF_RAND, bottom = ueberSuche),
             verticalArrangement = Arrangement.spacedBy(KNOPF_ABSTAND),
         ) {
             KompassKnopf(karte, richtung, dunkel, glas)
             DreiDKnopf(karte, zoom, neigung, dunkel, glas)
         }
-        if (!modiOffen) KartenKapsel(
+        if (knoepfe) KartenKapsel(
             karte, stil, dunkel, glas, kartenmodus = { modiOffen = true },
             modifier = Modifier.align(Alignment.BottomEnd)
                 .navigationBarsPadding()
@@ -174,44 +184,30 @@ private fun LiMapOberflaeche() {
             )
         }
 
-        // Namensnennung fest an der Karte, 10 dp über dem Suchfeld (HIG maps, e0eb70a8); Tipp öffnet später die
+        // Namensnennung fest an der Karte, 10 dp über der Suchkarte (HIG maps, e0eb70a8); Tipp öffnet später die
         // Quellenseite (554c0a8b). Auf kleiner Glaskapsel, weil Kartennamen nicht ausweichen können (Ottendorf).
-        // Mittig zwischen den Knopfspalten, die links und rechts unten liegen (0c9698bb); umbrechen bei großer Schrift
+        // Mittig zwischen den Knopfspalten (0c9698bb); umbrechen bei großer Schrift. Bei großer Suchkarte verdeckt.
         BasicText(
             Stil.NAMENSNENNUNG,
             Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(start = KNOPF_RAND + KNOPF + 8.dp, end = KNOPF_RAND + KNOPF + 8.dp, bottom = SUCHE_UNTEN + SUCHE_HOEHE + 10.dp)
+                .padding(
+                    start = linksFrei + KNOPF_RAND + KNOPF + 8.dp, end = KNOPF_RAND + KNOPF + 8.dp,
+                    bottom = (if (quer) 8.dp else suche.oberkante) + 10.dp,
+                )
                 .liGlasFlaeche(glas, RoundedCornerShape(50), LiGlas.KLEIN, nennungToenung(dunkel), dunkel, frost = GLAS_FROST)
                 .padding(horizontal = 6.dp, vertical = 2.dp),
             style = TextStyle(fontSize = 11.sp, color = Color(if (dunkel) 0xFFA1A1A8 else 0xFF6E6E73)),
         )
 
-        // Suchfeld unten wie Apple Karten; Suche und Blatt folgen auf eigenen Karten.
-        // Mit Lichtkante und Rand, damit es sich auch über der dunklen Karte abhebt (e52e0a32)
-        Box(
-            Modifier
-                .align(Alignment.BottomCenter)
+        Suchkarte(
+            suche, frei = maxHeight - unten, oben = oben, quer = quer, dunkel = dunkel, glas = glas,
+            modifier = Modifier.align(if (quer) Alignment.BottomStart else Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = SUCHE_UNTEN)
-                .fillMaxWidth()
-                .height(SUCHE_HOEHE)
-                .liGlasFlaeche(glas, RoundedCornerShape(26.dp), LiGlas.REGULAR, toenung, dunkel, frost = GLAS_FROST),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            // Nur eine graue Lupe, kein Platzhaltertext (Olaf 26.10., bf5cf778); Beschreibung für Bedienungshilfen
-            val suchen = stringResource(R.string.suchen)
-            val grau = Color(if (dunkel) 0x99EBEBF5 else 0x993C3C43)
-            Canvas(Modifier.padding(start = 16.dp).size(20.dp).semantics { contentDescription = suchen }) {
-                val r = size.minDimension * 0.34f
-                val m = Offset(r + 1.5.dp.toPx(), r + 1.5.dp.toPx())
-                val b = 2.2.dp.toPx()
-                drawCircle(grau, r, m, style = Stroke(b))
-                val d = r * 0.7071f
-                drawLine(grau, Offset(m.x + d, m.y + d), Offset(size.width - 1.dp.toPx(), size.height - 1.dp.toPx()), b, StrokeCap.Round)
-            }
-        }
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)),
+        )
+
 
         // Kartenmodi als schwebendes Glasblatt (c5c94920); Tipp auf die Karte daneben schließt es
         LiErscheinen(modiOffen) {
@@ -299,10 +295,6 @@ fun glasToenung(dunkel: Boolean): Int = if (dunkel) 0x96000000.toInt() else 0x8C
 
 /** Nennungskapsel: kräftiger getönt, damit Ortsnamen dahinter nicht als Schatten lesbar sind (Flintbek, 0.1.10). */
 fun nennungToenung(dunkel: Boolean): Int = if (dunkel) 0xC8000000.toInt() else 0xC8FFFFFF.toInt()
-
-/** Suchfeld unten (vorläufig bis zur Suchkarte bf5cf778): Abstand zum unteren Rand und Höhe. */
-private val SUCHE_UNTEN = 12.dp
-private val SUCHE_HOEHE = 52.dp
 
 /** Breiter als das Randband der Linse, damit es außerhalb des Bildschirms liegt. */
 private val STATUSGLAS_UEBERSTAND = 24.dp

@@ -238,7 +238,8 @@ private fun Vorschauen(kartenDatei: String, kamera: CameraPosition, dunkel: Bool
         val flach = CameraPosition.Builder().target(kamera.target ?: LatLng(54.3233, 10.1228))
             .zoom((kamera.zoom - 1.0).coerceAtLeast(6.0)).build()
         val laeufe = Kartenmodi.ALLE.map { modus ->
-            val farben = if (modus.verfuegbar) modus.farben(dunkel) else Stil.HELL
+            // Ausgegraute Modi zeigen die Karte im passenden Erscheinungsbild (Satellit stach dunkel hell heraus)
+            val farben = if (modus.verfuegbar) modus.farben(dunkel) else if (dunkel) Stil.DUNKEL else Stil.HELL
             MapSnapshotter(
                 context,
                 MapSnapshotter.Options(KACHEL.value.toInt(), KACHEL.value.toInt())

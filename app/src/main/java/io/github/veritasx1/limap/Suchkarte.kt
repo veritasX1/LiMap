@@ -1,0 +1,208 @@
+/*
+ * Copyright 2026, LiSoftware
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package io.github.veritasx1.limap
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import li.material.LiBewegung
+import li.material.LiGlas
+import li.material.LiGlasQuelle
+import li.material.liGlasFlaeche
+import li.material.spec
+
+/** Höhenstufen der Suchkarte (bf5cf778, HIG sheets): flach (nur Suchfeld), mittel, groß. */
+enum class Stufe(val name_: String) { FLACH("flach"), MITTEL("mittel"), GROSS("groß") }
+
+/**
+ * Zustand der Suchkarte: aktuelle Stufe und die gezeichnete Höhe (px, folgt Finger und Feder). Die Knopfspalten
+ * und die Nennung richten sich nach [oberkante], damit sie 16 dp über der Karte bleiben.
+ */
+@Stable
+class SuchkartenZustand(stufe: Stufe) {
+    var stufe by androidx.compose.runtime.mutableStateOf(stufe)
+    internal val hoehe = Animatable(0f)
+    /** Höhe der Karte samt unterem Rand in dp, für Elemente darüber. */
+    var oberkante by androidx.compose.runtime.mutableStateOf(BLATT_UNTEN + FLACH_HOEHE)
+}
+
+@Composable
+fun rememberSuchkartenZustand(): SuchkartenZustand {
+    var gespeichert by rememberSaveable { mutableIntStateOf(Stufe.FLACH.ordinal) }
+    val z = remember { SuchkartenZustand(Stufe.entries[gespeichert]) }
+    LaunchedEffect(z.stufe) { gespeichert = z.stufe.ordinal }
+    return z
+}
+
+/** Maße: Kit 27 (Ecke 38, Grabber 60×4 #CCCCCC / #333333); flache Stufe vorläufig bis zur iPhone-Messung. */
+private val BLATT_SEITE = 7.5.dp
+private val BLATT_UNTEN = 8.dp
+private val BLATT_ECKE = 38.dp
+private val GRABBER_B = 60.dp
+private val GRABBER_H = 4.dp
+private val GRABBER_OBEN = 6.dp
+private val FELD_HOEHE = 48.dp
+private val FLACH_HOEHE = GRABBER_OBEN + GRABBER_H + 8.dp + FELD_HOEHE + 14.dp
+private const val MITTEL_ANTEIL = 0.45f
+/** Querformat: Karte links wie Apple, feste Breite. */
+private val QUER_BREITE = 380.dp
+
+/**
+ * Nicht modale Suchkarte unten (bf5cf778): Glas mit Grabber und Suchfeld (nur Lupe, Olaf), drei Höhenstufen.
+ * Ziehen folgt dem Finger und rastet mit Schwung auf die nächste Stufe; Tipp auf den Grabber = nächste Stufe,
+ * für Bedienungshilfen als Aktion „Größe ändern“. Die Karte daneben und darüber bleibt bedienbar.
+ * [frei] = Höhe, die über dem unteren Systemrand zur Verfügung steht; [quer] setzt die Karte links.
+ */
+@Composable
+fun Suchkarte(
+    zustand: SuchkartenZustand,
+    frei: Dp,
+    oben: Dp,
+    quer: Boolean,
+    dunkel: Boolean,
+    glas: LiGlasQuelle,
+    modifier: Modifier = Modifier,
+) {
+    val dichte = LocalDensity.current
+    val bereich = rememberCoroutineScope()
+    val flachPx = with(dichte) { FLACH_HOEHE.toPx() }
+    val grossPx = with(dichte) { (frei - oben - BLATT_UNTEN - 8.dp).toPx() }.coerceAtLeast(flachPx)
+    val mittelPx = (with(dichte) { frei.toPx() } * MITTEL_ANTEIL).coerceIn(flachPx, grossPx)
+    fun ziel(s: Stufe) = when (s) { Stufe.FLACH -> flachPx; Stufe.MITTEL -> mittelPx; Stufe.GROSS -> grossPx }
+
+    fun einrasten(s: Stufe, tempo: Float = 0f) {
+        zustand.stufe = s
+        bereich.launch { zustand.hoehe.animateTo(ziel(s), LiBewegung.KNAPP.spec(), initialVelocity = tempo) }
+    }
+
+    // Erster Aufbau und geänderte Fenstergröße (Drehen): ohne Bewegung auf die Stufe
+    LaunchedEffect(flachPx, mittelPx, grossPx) { zustand.hoehe.snapTo(ziel(zustand.stufe)) }
+    zustand.oberkante = with(dichte) { zustand.hoehe.value.toDp() } + BLATT_UNTEN
+
+    val ziehen = rememberDraggableState { d ->
+        bereich.launch { zustand.hoehe.snapTo((zustand.hoehe.value - d).coerceIn(flachPx * 0.9f, grossPx * 1.03f)) }
+    }
+    val grabberFarbe = Color(if (dunkel) 0xFF333333 else 0xFFCCCCCC)
+    val lupe = Color(if (dunkel) 0x99EBEBF5 else 0x993C3C43)
+    val form = RoundedCornerShape(BLATT_ECKE)
+
+    Column(
+        modifier
+            .padding(start = BLATT_SEITE, end = if (quer) 0.dp else BLATT_SEITE, bottom = BLATT_UNTEN)
+            .then(if (quer) Modifier.width(QUER_BREITE) else Modifier.fillMaxWidth())
+            .height(with(dichte) { zustand.hoehe.value.toDp() })
+            .liGlasFlaeche(glas, form, LiGlas.GROSS, nennungToenung(dunkel), dunkel, frost = GLAS_FROST)
+            .draggable(
+                ziehen, Orientation.Vertical,
+                onDragStopped = { v ->
+                    // Mit Schwung zur nächsten Stufe in Wischrichtung, sonst zur nächstgelegenen
+                    val h = zustand.hoehe.value
+                    val stufen = Stufe.entries
+                    val naechste = when {
+                        v < -800f -> stufen.firstOrNull { ziel(it) > h + 1f } ?: Stufe.GROSS
+                        v > 800f -> stufen.lastOrNull { ziel(it) < h - 1f } ?: Stufe.FLACH
+                        else -> stufen.minBy { kotlin.math.abs(ziel(it) - h) }
+                    }
+                    einrasten(naechste, -v)
+                },
+            ),
+    ) {
+        // Grabber: Tipp = nächste Stufe (HIG sheets), großzügige Tippfläche
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(GRABBER_OBEN + GRABBER_H + 8.dp)
+                .semantics {
+                    contentDescription = "Größe ändern"
+                    stateDescription = zustand.stufe.name_
+                    customActions = listOf(CustomAccessibilityAction("Größe ändern") {
+                        einrasten(Stufe.entries[(zustand.stufe.ordinal + 1) % Stufe.entries.size]); true
+                    })
+                }
+                .clickable(interactionSource = null, indication = null) {
+                    einrasten(Stufe.entries[(zustand.stufe.ordinal + 1) % Stufe.entries.size])
+                },
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Box(
+                Modifier
+                    .padding(top = GRABBER_OBEN)
+                    .size(GRABBER_B, GRABBER_H)
+                    .background(grabberFarbe, RoundedCornerShape(GRABBER_H / 2))
+            )
+        }
+        // Suchfeld: nur graue Lupe (Olaf 26.10.); Eingabe folgt mit der Offline-Suche (3f4fa0a6)
+        Box(
+            Modifier
+                .padding(horizontal = 16.dp)
+                .fillMaxWidth()
+                .height(FELD_HOEHE)
+                .background(Color(if (dunkel) 0x1FFFFFFF else 0x14000000), RoundedCornerShape(FELD_HOEHE / 2))
+                .semantics { contentDescription = "Suchen" }
+                .clickable(interactionSource = null, indication = null) {
+                    if (zustand.stufe != Stufe.GROSS) einrasten(Stufe.GROSS)
+                },
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Canvas(Modifier.padding(start = 14.dp).size(20.dp)) {
+                val r = size.minDimension * 0.34f
+                val m = Offset(r + 1.5.dp.toPx(), r + 1.5.dp.toPx())
+                val b = 2.2.dp.toPx()
+                drawCircle(lupe, r, m, style = Stroke(b))
+                val d = r * 0.7071f
+                drawLine(lupe, Offset(m.x + d, m.y + d), Offset(size.width - 1.dp.toPx(), size.height - 1.dp.toPx()), b, StrokeCap.Round)
+            }
+        }
+    }
+}

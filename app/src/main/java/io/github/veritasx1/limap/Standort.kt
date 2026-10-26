@@ -238,8 +238,9 @@ fun KompassKnopf(karte: MapLibreMap?, richtung: Double, dunkel: Boolean, glas: L
  */
 @Composable
 fun DreiDKnopf(karte: MapLibreMap?, zoom: Double, neigung: Double, dunkel: Boolean, glas: LiGlasQuelle, modifier: Modifier = Modifier) {
-    if (karte == null || zoom < DREI_D_AB_ZOOM) return
-    val geneigt = neigung >= 1.0
+    // Geneigt → „2D“ bei jedem Zoom (wie Apple, b4093605); flach → „3D“ erst ab Straßenzoom
+    val geneigt = neigung > 0.5
+    if (karte == null || (!geneigt && zoom < DREI_D_AB_ZOOM)) return
     val form = CircleShape
     Box(
         modifier
