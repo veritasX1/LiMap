@@ -179,7 +179,7 @@ private fun LiMapOberflaeche() {
         LaunchedEffect(karte, dunkel, modus) {
             val k = karte ?: return@LaunchedEffect
             val farben = modus.farben(systemDunkel)
-            k.setStyle(Style.Builder().fromJson(Stil.json(farben, datei.absolutePath))) { geladen ->
+            k.setStyle(Muster.mitBildern(Style.Builder().fromJson(Stil.json(farben, datei.absolutePath)), farben, dichte.density)) { geladen ->
                 stil = geladen
                 // War der Standort schon erlaubt, gleich anzeigen (ohne Kamera zu bewegen)
                 standortAktivieren(context, k, geladen)

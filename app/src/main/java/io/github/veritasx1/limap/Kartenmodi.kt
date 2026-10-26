@@ -74,6 +74,7 @@ import li.material.liDruecken
 import li.material.liGlasFlaeche
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.maps.Style
 import org.maplibre.android.snapshotter.MapSnapshotter
 
 /**
@@ -124,9 +125,15 @@ object Kartenmodi {
             folgt("bevoelkerung", "Bevölkerung"), folgt("atlas", "Atlas"),
         )),
         Kategorie("Historisch", listOf(
-            folgt("portolan", "Portolan"), folgt("kupferstich", "Kupferstich"), folgt("mercator", "Mercator"),
-            folgt("generalstab", "General\u00ADstab"), folgt("messtisch", "Mess\u00ADtisch\u00ADblatt"), folgt("tk25", "TK25 70er"),
-            folgt("schulatlas", "Schulatlas"), folgt("zeitreise", "Zeitreise"),
+            Kartenmodus("portolan", "Portolan", Stil.PORTOLAN, Stil.PORTOLAN),
+            Kartenmodus("kupferstich", "Kupfer\u00ADstich", Stil.KUPFERSTICH, Stil.KUPFERSTICH),
+            Kartenmodus("mercator", "Mercator", Stil.MERCATOR, Stil.MERCATOR),
+            Kartenmodus("generalstab", "General\u00ADstab", Stil.GENERALSTAB, Stil.GENERALSTAB),
+            Kartenmodus("messtisch", "Mess\u00ADtisch\u00ADblatt", Stil.MESSTISCHBLATT, Stil.MESSTISCHBLATT),
+            Kartenmodus("tk25", "TK25 70er", Stil.TK25_70, Stil.TK25_70),
+            Kartenmodus("schulatlas", "Schulatlas", Stil.SCHULATLAS, Stil.SCHULATLAS),
+            Kartenmodus("autokarte", "Autokarte", Stil.AUTOKARTE, Stil.AUTOKARTE),
+            folgt("zeitreise", "Zeitreise"),
         )),
         Kategorie("Militärisch", listOf(
             Kartenmodus("mgrs", "MGRS-Gitter", Stil.HELL, Stil.DUNKEL, gitter = true),
@@ -320,7 +327,7 @@ private fun Vorschauen(kartenDatei: String, kamera: CameraPosition, dunkel: Bool
             MapSnapshotter(
                 context,
                 MapSnapshotter.Options(KACHEL.value.toInt(), KACHEL.value.toInt())
-                    .withStyleJson(Stil.json(farben, kartenDatei))
+                    .withStyleBuilder(Muster.mitBildern(Style.Builder().fromJson(Stil.json(farben, kartenDatei)), farben, dichte))
                     .withCameraPosition(flach)
                     .withPixelRatio(dichte)
                     .apply { showLogo = false; showAttribution = false },

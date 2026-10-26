@@ -8,6 +8,8 @@ Fremde Bestandteile und Daten:
 2) MapLibre Native für Android – BSD-2-Clause, https://github.com/maplibre/maplibre-native
 3) Noto Sans (Glyphen in app/src/main/assets/schrift) – SIL Open Font License 1.1, Text dort in OFL.txt;
    Glyphen aus protomaps/basemaps-assets.
+   Historische Stile: IM FELL English (© 2010 Igino Marini), UnifrakturMaguntia, EB Garamond – je SIL OFL 1.1,
+   Lizenztexte in app/src/main/assets/schrift/OFL-*.txt; Glyphen mit eigenem Werkzeug (werkzeuge/glyphen) erzeugt.
 4) Kartendaten © OpenStreetMap-Mitwirkende, Open Database License (ODbL) 1.0,
    https://www.openstreetmap.org/copyright – Kacheln mit Planetiler im OpenMapTiles-Schema,
    © OpenMapTiles, CC BY 4.0. Suchindex aus demselben Auszug (Geofabrik, Schleswig-Holstein).

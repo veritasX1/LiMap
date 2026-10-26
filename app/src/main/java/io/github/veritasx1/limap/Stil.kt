@@ -59,6 +59,20 @@ data class Farbsatz(
     val dunkleBedienung: Boolean = false,
     /** Glas kräftiger tönen: über reinem Weiß/dichtem Muster sonst kaum sichtbar und flimmernd (Schwarzplan). */
     val kraeftigesGlas: Boolean = false,
+    // Historische Stile (28c16dc1, 55a2ee06, 34c7b584): eigene Schriften (OFL, Glyphen aus werkzeuge/glyphen)
+    /** Schrift für Orte (normal) bzw. Städte; null = Noto Sans. */
+    val schriftOrt: String? = null,
+    val schriftStadt: String? = null,
+    /** Schrift für Gewässer und Straßen (kursiv). */
+    val schriftKursiv: String? = null,
+    /** Papierstruktur als Hintergrund, Wasserschraffur, Baummuster im Wald (Bilder aus [Muster]). */
+    val papier: Boolean = false,
+    val wasserSchraffur: Boolean = false,
+    val waldMuster: Boolean = false,
+    /** Uferlinie an Gewässerflächen (gestochene Küste); null = keine. */
+    val uferLinie: String? = null,
+    /** Nur Küsten und Namen (Portolan): keine Straßen, Gebäude, Landnutzung. */
+    val nurKueste: Boolean = false,
 )
 
 object Stil {
@@ -166,6 +180,87 @@ object Stil {
         textHalo = "#FFFFFF", wasserText = "#1D5FA8", bahnBreite = 1.6,
     )
 
+    // Historisch nachgebaut (28c16dc1, 55a2ee06, 34c7b584): Farben nach Anschauung, Abgleich mit gemeinfreien
+    // Blättern steht aus. Schriften OFL: IM FELL (Igino Marini), UnifrakturMaguntia, EB Garamond.
+    private const val FELL = "IM FELL English Roman"
+    private const val FELL_KURSIV = "IM FELL English Italic"
+    private const val FRAKTUR = "UnifrakturMaguntia Book"
+    private const val GARAMOND = "EB Garamond Regular"
+
+    /** Portolan (14.–16. Jh.): Pergament, nur Küsten und Namen, rot und schwarz. */
+    val PORTOLAN = HELL.copy(
+        name = "Portolan", land = "#E9D6A8", wasser = "#EFE1BC", wald = "#E9D6A8", gruen = "#E9D6A8", acker = "#E9D6A8",
+        sand = "#E9D6A8", grenze = "#9A2A1E", text = "#8E1B12", textLeise = "#5A3A1A", textHalo = "#EFE1BC", wasserText = "#3B2A18",
+        papier = true, uferLinie = "#4A2E14", nurKueste = true, schriftOrt = FELL_KURSIV, schriftStadt = FELL_KURSIV, schriftKursiv = FELL_KURSIV,
+    )
+
+    /** Kupferstich (17./18. Jh.): einfarbig, Wasser waagerecht schraffiert, Wald gepunktet. */
+    val KUPFERSTICH = HELL.copy(
+        name = "Kupferstich", land = "#F2ECDD", wasser = "#F2ECDD", wald = "#ECE5D2", gruen = "#F2ECDD", acker = "#F2ECDD",
+        sand = "#EEE6D0", wohngebiet = "#E7DFCB", gewerbe = "#E7DFCB", gebaeude = "#5A524A", gebaeudeRand = "#2F2A26",
+        autobahn = "#F2ECDD", autobahnRand = "#2F2A26", hauptstrasse = "#F2ECDD", strasse = "#F2ECDD", strassenRand = "#2F2A26",
+        weg = "#2F2A26", bahn = "#2F2A26", grenze = "#2F2A26", text = "#1E1A17", textLeise = "#3A332C", textHalo = "#F2ECDD",
+        wasserText = "#1E1A17", papier = true, wasserSchraffur = true, waldMuster = true, uferLinie = "#2F2A26",
+        schriftOrt = FELL, schriftStadt = FELL, schriftKursiv = FELL_KURSIV,
+    )
+
+    /** Mercator-Atlas (16. Jh.): handkoloriert, Grenzen als Farbbänder. */
+    val MERCATOR = HELL.copy(
+        name = "Mercator", land = "#F0E3BE", wasser = "#CFDFCF", wald = "#CADBA4", gruen = "#DCE5B8", acker = "#F0E3BE",
+        wohngebiet = "#E6CFA8", gewerbe = "#E6CFA8", gebaeude = "#B39672", gebaeudeRand = "#6B5034",
+        autobahn = "#E6CFA8", autobahnRand = "#6B5034", hauptstrasse = "#F0E3BE", strasse = "#F0E3BE", strassenRand = "#8A6C4A",
+        weg = "#8A6C4A", bahn = "#6B5034", grenze = "#B5527A", text = "#2B2118", textLeise = "#4A3A28", textHalo = "#F0E3BE",
+        wasserText = "#2D4A3C", papier = true, wasserSchraffur = true, uferLinie = "#5E7E6C",
+        schriftOrt = FELL, schriftStadt = FELL, schriftKursiv = FELL_KURSIV,
+    )
+
+    /** Preußische Generalstabskarte (19. Jh.): schwarzer Stich, Fraktur. */
+    val GENERALSTAB = HELL.copy(
+        name = "Generalstab", land = "#F7F3EA", wasser = "#F7F3EA", wald = "#F7F3EA", gruen = "#F7F3EA", acker = "#F7F3EA",
+        sand = "#F2EDE0", wohngebiet = "#EDE7DA", gewerbe = "#EDE7DA", gebaeude = "#1B1B1B", gebaeudeRand = "#1B1B1B",
+        autobahn = "#F7F3EA", autobahnRand = "#1B1B1B", hauptstrasse = "#F7F3EA", strasse = "#F7F3EA", strassenRand = "#1B1B1B",
+        weg = "#1B1B1B", bahn = "#1B1B1B", grenze = "#1B1B1B", text = "#111111", textLeise = "#222222", textHalo = "#F7F3EA",
+        wasserText = "#111111", papier = true, wasserSchraffur = true, waldMuster = true, uferLinie = "#1B1B1B",
+        schriftOrt = FRAKTUR, schriftStadt = FRAKTUR, schriftKursiv = FELL_KURSIV,
+    )
+
+    /** Messtischblatt (TK25 um 1900): schwarze Zeichnung, Gewässer blau, Wald mit Baumsignatur. */
+    val MESSTISCHBLATT = HELL.copy(
+        name = "Messtischblatt", land = "#FBF7EC", wasser = "#DCE9F2", wald = "#FBF7EC", gruen = "#FBF7EC", acker = "#FBF7EC",
+        sand = "#F6EFDC", wohngebiet = "#F1EBDD", gewerbe = "#F1EBDD", gebaeude = "#3A3A3A", gebaeudeRand = "#111111",
+        autobahn = "#FBF7EC", autobahnRand = "#111111", hauptstrasse = "#FBF7EC", strasse = "#FBF7EC", strassenRand = "#111111",
+        weg = "#111111", bahn = "#111111", grenze = "#111111", text = "#111111", textLeise = "#222222", textHalo = "#FBF7EC",
+        wasserText = "#1F5E99", papier = true, waldMuster = true, uferLinie = "#2E6DA4",
+        schriftOrt = GARAMOND, schriftStadt = FRAKTUR, schriftKursiv = GARAMOND,
+    )
+
+    /** TK25 der 1970er: Wald grün, Gewässer blau, Häuser rotbraun, Straßen rot/gelb mit schwarzem Rand. */
+    val TK25_70 = HELL.copy(
+        name = "TK25 70er", land = "#FFFFFF", wasser = "#A8D4F0", wald = "#C6E2B3", gruen = "#DDEFD0", acker = "#FFFFFF",
+        sand = "#F4EBC9", wohngebiet = "#F4E0D8", gewerbe = "#EAD7D6", gebaeude = "#A5523C", gebaeudeRand = "#6E2E1F",
+        autobahn = "#D9232A", autobahnRand = "#000000", hauptstrasse = "#F7C948", strasse = "#FFFFFF", strassenRand = "#333333",
+        weg = "#333333", bahn = "#000000", grenze = "#7A3E9D", text = "#111111", textLeise = "#222222", textHalo = "#FFFFFF",
+        wasserText = "#1D5FA8", uferLinie = "#2B78C2",
+    )
+
+    /** Schulatlas: physische Farben, Orte rot, kräftig. */
+    val SCHULATLAS = HELL.copy(
+        name = "Schulatlas", land = "#BFDDA0", wasser = "#9CCBEB", wald = "#9FCB86", gruen = "#B5D896", acker = "#C7E1AA",
+        sand = "#E9DCA5", wohngebiet = "#E07C6B", gewerbe = "#D9897A", gebaeude = "#B85A4B", gebaeudeRand = "#7E3A30",
+        autobahn = "#C0392B", autobahnRand = "#7E2219", hauptstrasse = "#E67E22", strasse = "#FFFFFF", strassenRand = "#7A7A7A",
+        weg = "#7A7A7A", bahn = "#333333", grenze = "#7A3E9D", text = "#1A1A1A", textLeise = "#333333", textHalo = "#FFFFFF",
+        wasserText = "#1D4F86", uferLinie = "#3A7FBF",
+    )
+
+    /** Autokarte (60er/70er): Autobahn blau, Bundesstraßen rot, Landstraßen gelb. */
+    val AUTOKARTE = HELL.copy(
+        name = "Autokarte", land = "#FFFDF4", wasser = "#B7DDF5", wald = "#D8ECCB", gruen = "#E3F1D8", acker = "#FFFDF4",
+        wohngebiet = "#F6E7D2", gewerbe = "#EFDDD0", gebaeude = "#E4D2BE", gebaeudeRand = "#C7B29A",
+        autobahn = "#2A62B8", autobahnRand = "#123E7A", hauptstrasse = "#E2332B", strasse = "#F6D23B", strassenRand = "#6B5A20",
+        weg = "#9A8A6A", bahn = "#444444", grenze = "#7A3E9D", text = "#222222", textLeise = "#333333", textHalo = "#FFFFFF",
+        wasserText = "#1D5FA8",
+    )
+
     /** Kamera und Kacheln auf die Testregion Schleswig-Holstein begrenzt (Olaf 26.10.). */
     const val SUED = 53.35
     const val NORD = 55.10
@@ -188,14 +283,15 @@ object Stil {
             ebenen.put(e)
         }
 
-        ebene("hintergrund", "background", null, null, JSONObject().put("background-color", f.land))
+        ebene("hintergrund", "background", null, null, JSONObject().put("background-color", f.land)
+            .apply { if (f.papier) put("background-pattern", Muster.PAPIER) })
 
         // Flächen von unten nach oben
-        ebene("landnutzung-wohnen", "fill", "landuse", klasse("residential", "suburb", "neighbourhood"),
+        if (!f.nurKueste) ebene("landnutzung-wohnen", "fill", "landuse", klasse("residential", "suburb", "neighbourhood"),
             JSONObject().put("fill-color", f.wohngebiet).apply {
                 f.wohngebietBisZoom?.let { put("fill-opacity", zoomLinear((it - 2).toInt() to 1.0, it.toInt() to 0.0)) }
             })
-        ebene("landnutzung-gewerbe", "fill", "landuse", klasse("commercial", "industrial", "retail", "railway"),
+        if (!f.nurKueste) ebene("landnutzung-gewerbe", "fill", "landuse", klasse("commercial", "industrial", "retail", "railway"),
             JSONObject().put("fill-color", f.gewerbe))
         ebene("landbedeckung-acker", "fill", "landcover", klasse("farmland"),
             JSONObject().put("fill-color", f.acker))
@@ -204,41 +300,23 @@ object Stil {
         ebene("landbedeckung-gruen", "fill", "landcover", klasse("grass", "wetland"),
             JSONObject().put("fill-color", f.gruen))
         ebene("landbedeckung-wald", "fill", "landcover", klasse("wood"),
-            JSONObject().put("fill-color", f.wald))
+            JSONObject().put("fill-color", f.wald).apply { if (f.waldMuster) put("fill-pattern", Muster.BAEUME) })
         ebene("park", "fill", "park", null, JSONObject().put("fill-color", f.gruen))
-        ebene("wasser", "fill", "water", null, JSONObject().put("fill-color", f.wasser))
+        ebene("wasser", "fill", "water", null, JSONObject().put("fill-color", f.wasser)
+            .apply { if (f.wasserSchraffur) put("fill-pattern", Muster.SCHRAFFUR) })
+        f.uferLinie?.let {
+            ebene("ufer", "line", "water", null, JSONObject().put("line-color", it).put("line-width", zoomLinear(6 to 0.8, 14 to 1.6)))
+        }
         ebene("gewaesser", "line", "waterway", null, JSONObject()
             .put("line-color", f.wasser)
             .put("line-width", zoomLinear(10 to 0.5, 18 to 6.0)))
 
-        ebene("gebaeude", "fill", "building", null, JSONObject()
+        if (!f.nurKueste) ebene("gebaeude", "fill", "building", null, JSONObject()
             .put("fill-color", f.gebaeude)
             .put("fill-outline-color", f.gebaeudeRand), minzoom = 14)
 
         // Straßen: erst alle Ränder, dann alle Füllungen, damit Kreuzungen ohne Naht bleiben
-        val tunnelNicht = JSONArray("""["!=", ["get", "brunnel"], "tunnel"]""")
-        ebene("wege", "line", "transportation", alle(klasse("path", "track"), tunnelNicht), JSONObject()
-            .put("line-color", f.weg)
-            .put("line-dasharray", JSONArray("[2, 1]"))
-            .put("line-width", zoomLinear(14 to 0.5, 18 to 2.0)), minzoom = 14)
-        ebene("bahn", "line", "transportation", alle(klasse("rail", "transit"), tunnelNicht), JSONObject()
-            .put("line-color", f.bahn)
-            .put("line-width", zoomLinear(10 to 0.6 * f.bahnBreite, 18 to 2.5 * f.bahnBreite)))
-        for ((stufe, klassen, breite) in STRASSEN) {
-            ebene("strasse-$stufe-rand", "line", "transportation", alle(klasse(*klassen), tunnelNicht), JSONObject()
-                .put("line-color", if (stufe == "autobahn") f.autobahnRand else f.strassenRand)
-                .put("line-width", zoomExp(breite.map { (z, b) -> z to b + 1.5 })), RUNDE_ENDEN)
-        }
-        for ((stufe, klassen, breite) in STRASSEN) {
-            val farbe = when (stufe) {
-                "autobahn" -> f.autobahn
-                "haupt" -> f.hauptstrasse
-                else -> f.strasse
-            }
-            ebene("strasse-$stufe", "line", "transportation", alle(klasse(*klassen), tunnelNicht), JSONObject()
-                .put("line-color", farbe)
-                .put("line-width", zoomExp(breite)), RUNDE_ENDEN)
-        }
+        if (!f.nurKueste) strassen(f, ::ebene)
 
         ebene("grenze", "line", "boundary", JSONArray("""["<=", ["get", "admin_level"], 4]"""), JSONObject()
             .put("line-color", f.grenze)
@@ -257,6 +335,35 @@ object Stil {
             .toString()
     }
 
+    private fun strassen(
+        f: Farbsatz,
+        ebene: (String, String, String?, Any?, JSONObject, JSONObject?, Int?) -> Unit,
+    ) {
+        val tunnelNicht = JSONArray("""["!=", ["get", "brunnel"], "tunnel"]""")
+        ebene("wege", "line", "transportation", alle(klasse("path", "track"), tunnelNicht), JSONObject()
+            .put("line-color", f.weg)
+            .put("line-dasharray", JSONArray("[2, 1]"))
+            .put("line-width", zoomLinear(14 to 0.5, 18 to 2.0)), null, 14)
+        ebene("bahn", "line", "transportation", alle(klasse("rail", "transit"), tunnelNicht), JSONObject()
+            .put("line-color", f.bahn)
+            .put("line-width", zoomLinear(10 to 0.6 * f.bahnBreite, 18 to 2.5 * f.bahnBreite)), null, null)
+        for ((stufe, klassen, breite) in STRASSEN) {
+            ebene("strasse-$stufe-rand", "line", "transportation", alle(klasse(*klassen), tunnelNicht), JSONObject()
+                .put("line-color", if (stufe == "autobahn") f.autobahnRand else f.strassenRand)
+                .put("line-width", zoomExp(breite.map { (z, b) -> z to b + 1.5 })), RUNDE_ENDEN, null)
+        }
+        for ((stufe, klassen, breite) in STRASSEN) {
+            val farbe = when (stufe) {
+                "autobahn" -> f.autobahn
+                "haupt" -> f.hauptstrasse
+                else -> f.strasse
+            }
+            ebene("strasse-$stufe", "line", "transportation", alle(klasse(*klassen), tunnelNicht), JSONObject()
+                .put("line-color", farbe)
+                .put("line-width", zoomExp(breite)), RUNDE_ENDEN, null)
+        }
+    }
+
     private fun beschriften(
         f: Farbsatz,
         ebene: (String, String, String?, Any?, JSONObject, JSONObject?, Int?) -> Unit,
@@ -265,7 +372,11 @@ object Stil {
         fun schrift(farbe: String, groesse: Any, schnitt: String = "Regular") = Pair(
             JSONObject()
                 .put("text-field", name)
-                .put("text-font", JSONArray().put("Noto Sans $schnitt"))
+                .put("text-font", JSONArray().put(when (schnitt) {
+                    "Italic" -> f.schriftKursiv ?: "Noto Sans Italic"
+                    "Medium" -> f.schriftStadt ?: f.schriftOrt ?: "Noto Sans Medium"
+                    else -> f.schriftOrt ?: "Noto Sans Regular"
+                }))
                 .put("text-size", groesse),
             JSONObject().put("text-color", farbe).put("text-halo-color", f.textHalo).put("text-halo-width", 1.5),
         )
