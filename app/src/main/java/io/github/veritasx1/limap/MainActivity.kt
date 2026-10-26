@@ -235,8 +235,8 @@ private fun KartenAnsicht(kamera: DoubleArray, modifier: Modifier, bereit: (MapL
 }
 
 /** Tönung aller Glasflächen über der Karte, „normal“ aus dem Glasvergleich (hell 0x66FFFFFF, dunkel 0x38000000). */
-/** Ganz leichter Frost auf allen Glasflächen, damit sie sich von der Karte abheben (Olaf 26.10., c40e0725). */
-val GLAS_FROST = 3.dp
+/** Ganz leichter Frost auf allen Glasflächen, damit sie sich von der Karte abheben (Olaf 26.10., c40e0725; „eine idee abschwächen“: 3 → 2 dp). */
+val GLAS_FROST = 2.dp
 
 fun glasToenung(dunkel: Boolean): Int = if (dunkel) 0x38000000 else 0x66FFFFFF
 
