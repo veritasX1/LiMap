@@ -141,7 +141,12 @@ class Suche(context: Context) {
         val woerter = anfrage.lowercase().replace("ß", "ss").split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
         if (woerter.isEmpty()) return emptyList()
         val beginn = android.os.SystemClock.elapsedRealtime()
-        val ausdruck = woerter.joinToString(" ") { "$it*" }
+        // ae/oe/ue auch als ä/ö/ü („baeckerei“); im Index sind Umlaute gefaltet, also a/o/u. OR bindet in FTS4
+        // stärker als das UND zwischen den Wörtern, Klammern braucht es nicht
+        val ausdruck = woerter.joinToString(" ") { w ->
+            val umlaut = w.replace("ae", "a").replace("oe", "o").replace("ue", "u")
+            if (umlaut != w) "$w* OR $umlaut*" else "$w*"
+        }
         // Bei 1–2 Zeichen nur die kleine Ortstabelle (sonst sortiert „k*“ Hunderttausende Zeilen, 450 ms)
         val kurz = woerter.sumOf { it.length } <= 2 && kurzVorhanden(d)
         val tabelle = if (kurz) "suche_kurz" else "suche"
@@ -167,6 +172,25 @@ class Suche(context: Context) {
                 c.getString(9) ?: "",
             )
         }
+        // Zusätzlich die Treffer im Umkreis (≈ 30 km): sonst liefert ein reines Kategoriewort („zahnarzt“) nur die
+        // 200 ranghöchsten aus ganz SH, und die Praxis um die Ecke fehlt (Michelle 0.1.30)
+        if (nahe != null && !kurz) d.rawQuery(
+            "SELECT t.art, t.name, t.zusatz, t.ort, t.lat, t.lon, t.rang, $detailSpalte, t.id, $kategorieSpalte FROM $tabelle s JOIN treffer t ON t.id = s.docid " +
+                "WHERE $tabelle MATCH ? AND t.lat BETWEEN ? AND ? AND t.lon BETWEEN ? AND ? LIMIT 200",
+            arrayOf(ausdruck, "${nahe.first - 0.27}", "${nahe.first + 0.27}", "${nahe.second - 0.45}", "${nahe.second + 0.45}"),
+            abbruch,
+        ).use { c ->
+            val schon = liste.mapTo(HashSet()) { it.id }
+            while (c.moveToNext()) if (c.getLong(8) !in schon) liste += Treffer(
+                c.getLong(8),
+                c.getString(0), c.getString(1), c.getString(2) ?: "", c.getString(3) ?: "",
+                c.getDouble(4), c.getDouble(5), c.getInt(6),
+                c.getString(7)?.split('\u001F')?.mapNotNull { kv ->
+                    kv.indexOf('=').takeIf { it > 0 }?.let { kv.substring(0, it) to kv.substring(it + 1) }
+                }?.toMap() ?: emptyMap(),
+                c.getString(9) ?: "",
+            )
+        }
         // Messpunkt für Michelle: logcat -s LiMapSuche
         android.util.Log.d("LiMapSuche", "„$anfrage“ ${liste.size} Treffer in ${android.os.SystemClock.elapsedRealtime() - beginn} ms")
         // Rang zuerst, innerhalb gleichen Rangs der nähere Treffer; genauer Namensanfang hebt leicht
@@ -175,8 +199,12 @@ class Suche(context: Context) {
                 val name = it.name.lowercase().replace("ß", "ss")
                 // Voller Name gewinnt vor Nähe (holstentor → Holstentor), Namensanfang hebt leicht
                 // Ein Kategoriewort („kirche plön“) bevorzugt echte Treffer dieser Art vor Namensähnlichem
-                val artPasst = woerter.any { w -> it.kategorie.split(' ').any { k -> k.startsWith(w) } && !name.contains(w) }
-                it.rang + (if (name == woerter.joinToString(" ")) 50 else 0) + (if (name.startsWith(woerter[0])) 5 else 0) +
+                val kat = it.kategorie.split(' ')
+                val artPasst = woerter.any { w -> kat.any { k -> k.startsWith(w) } && !name.contains(w) }
+                // Nur Kategoriewörter („zahnarzt“): dann zählt die Nähe, nicht der Rang (+ 1000 − km)
+                val nurArt = woerter.all { w -> kat.any { k -> k.startsWith(w) } }
+                if (nurArt && nahe != null) 1000 - abstandKm(nahe.first, nahe.second, it.lat, it.lon).toInt()
+                else it.rang + (if (name == woerter.joinToString(" ")) 50 else 0) + (if (name.startsWith(woerter[0])) 5 else 0) +
                     (if (artPasst) 40 else 0)
             }
                 .thenBy { t -> nahe?.let { abstandKm(it.first, it.second, t.lat, t.lon) } ?: 0.0 }

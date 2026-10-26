@@ -52,8 +52,15 @@ object Nordrichtung {
         return Math.toDegrees(atan(tan(dl) * sin(Math.toRadians(lat))))
     }
 
-    /** Missweisung (Deklination) nach dem World Magnetic Model, das Android selbst mitbringt – kein Download. */
-    fun missweisung(lat: Double, lon: Double, zeit: Long = System.currentTimeMillis()): Double =
+    /**
+     * Missweisung (Deklination) nach WMM2025 aus eigener Rechnung ([Wmm]). Androids GeomagneticField lag auf dem
+     * g84 in SH +0,2° neben NOAA (älteres Modell), deshalb nicht mehr verwendet.
+     */
+    fun missweisung(wmm: Wmm, lat: Double, lon: Double, zeit: Long = System.currentTimeMillis()): Double =
+        wmm.feld(lat, lon, 0.0, Wmm.jahr(zeit)).missweisung
+
+    /** Zum Vergleich im Log: was Android selbst rechnet. */
+    fun missweisungAndroid(lat: Double, lon: Double, zeit: Long = System.currentTimeMillis()): Double =
         GeomagneticField(lat.toFloat(), lon.toFloat(), 0f, zeit).declination.toDouble()
 
     /** NATO-Strich: Vollkreis = 6400. */
@@ -72,11 +79,13 @@ object Nordrichtung {
 @Composable
 fun NordDiagramm(lat: Double, lon: Double, dunkel: Boolean, glas: LiGlasQuelle, modifier: Modifier = Modifier) {
     val gamma = Nordrichtung.konvergenz(lat, lon)
-    val delta = Nordrichtung.missweisung(lat, lon)
+    val wmm = Wmm.aus(androidx.compose.ui.platform.LocalContext.current)
+    val delta = Nordrichtung.missweisung(wmm, lat, lon)
     val nadel = delta - gamma // Nadelabweichung gegen Gitter-Nord
     // Messpunkt für Michelle (logcat -s LiMapNord); Missweisung kommt aus GeomagneticField selbst
     androidx.compose.runtime.LaunchedEffect(Math.round(lat * 1e4), Math.round(lon * 1e4)) {
-        android.util.Log.d("LiMapNord", "lat=%.5f lon=%.5f konvergenz=%.4f° missweisung=%.4f° nadel=%.4f° (WMM über GeomagneticField)".format(java.util.Locale.ROOT, lat, lon, gamma, delta, nadel))
+        android.util.Log.d("LiMapNord", "lat=%.5f lon=%.5f konvergenz=%.4f° missweisung=%.4f° (WMM2025 eigen; Android %.4f°) nadel=%.4f°".format(
+            java.util.Locale.ROOT, lat, lon, gamma, delta, Nordrichtung.missweisungAndroid(lat, lon), nadel))
     }
     val farbe = Color(if (dunkel) 0xFFEBEBF5 else 0xFF000000)
     val grau = Color(if (dunkel) 0xFFA1A1A8 else 0xFF555555)

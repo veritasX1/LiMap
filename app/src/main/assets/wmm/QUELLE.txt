@@ -1,0 +1,4 @@
+World Magnetic Model WMM2025 (gültig 2025.0–2030.0)
+Koeffizienten: NOAA National Centers for Environmental Information (NCEI) und British Geological Survey,
+https://www.ncei.noaa.gov/products/world-magnetic-model – WMM2025COF.zip vom 17.12.2024 (SHA-256 2e76569370d0…0d03).
+Das WMM ist ein Werk der US-Regierung und gemeinfrei (public domain).

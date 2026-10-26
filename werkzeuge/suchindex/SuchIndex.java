@@ -193,7 +193,7 @@ public class SuchIndex {
 
     static boolean relevant(Map<String, String> t, boolean istWeg) {
         if (t.containsKey("addr:housenumber") && t.containsKey("addr:street")) return true;
-        if (!t.containsKey("name")) return false;
+        if (!t.containsKey("name")) return "townhall".equals(t.get("amenity"));
         if (t.containsKey("place")) return true;
         if (istWeg && t.containsKey("highway")) return true;
         for (String s : POI_SCHLUESSEL) if (t.containsKey(s)) return true;
@@ -235,6 +235,8 @@ public class SuchIndex {
             zeile(aus, "adresse", t.get("addr:street") + " " + t.get("addr:housenumber"), ortZusatz, lat, lon);
         }
         String name = t.get("name");
+        // Unbenannte Rathäuser heißen „Rathaus“ (Kiel: amenity=townhall ohne name; Michelle 0.1.30)
+        if (name == null && "townhall".equals(t.get("amenity"))) name = "Rathaus";
         if (name == null) return;
         if (t.containsKey("place")) { zeile(aus, "ort", name, t.get("place"), lat, lon); return; }
         for (String s : POI_SCHLUESSEL) if (t.containsKey(s)) {

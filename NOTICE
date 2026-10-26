@@ -11,4 +11,6 @@ Fremde Bestandteile und Daten:
 4) Kartendaten © OpenStreetMap-Mitwirkende, Open Database License (ODbL) 1.0,
    https://www.openstreetmap.org/copyright – Kacheln mit Planetiler im OpenMapTiles-Schema,
    © OpenMapTiles, CC BY 4.0. Suchindex aus demselben Auszug (Geofabrik, Schleswig-Holstein).
-5) Planetiler (nur Werkzeug beim Kachelbau, nicht in der App) – Apache 2.0.
+5) World Magnetic Model WMM2025 (app/src/main/assets/wmm, gültig 2025.0–2030.0) – NOAA/NCEI und BGS,
+   Werk der US-Regierung, gemeinfrei; https://www.ncei.noaa.gov/products/world-magnetic-model
+6) Planetiler (nur Werkzeug beim Kachelbau, nicht in der App) – Apache 2.0.
