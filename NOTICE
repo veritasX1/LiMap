@@ -15,4 +15,8 @@ Fremde Bestandteile und Daten:
    © OpenMapTiles, CC BY 4.0. Suchindex aus demselben Auszug (Geofabrik, Schleswig-Holstein).
 5) World Magnetic Model WMM2025 (app/src/main/assets/wmm, gültig 2025.0–2030.0) – NOAA/NCEI und BGS,
    Werk der US-Regierung, gemeinfrei; https://www.ncei.noaa.gov/products/world-magnetic-model
-6) Planetiler (nur Werkzeug beim Kachelbau, nicht in der App) – Apache 2.0.
+6) ALKIS-Flurstücke Schleswig-Holstein (nur Katasterplan-Stil, daten/ – nicht im Repo): © GeoBasis-DE/LVermGeo SH/CC BY 4.0,
+   https://creativecommons.org/licenses/by/4.0 – INSPIRE-Downloaddienst „INSPIRE WFS SH Flurstücke/Grundstücke ALKIS“
+   (service.gdi-sh.de/SH_INSPIREDOWNLOAD_AI_CP_ALKIS, Lizenz laut Capabilities ows:Fees, abgerufen 26.10.2026).
+   Übernommen nur Flurstückskennzeichen, Flurnummer und Umriss; keine Eigentümerangaben.
+7) Planetiler (nur Werkzeug beim Kachelbau, nicht in der App) – Apache 2.0.
