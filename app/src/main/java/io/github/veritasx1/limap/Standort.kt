@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeJoin
@@ -140,7 +141,7 @@ fun StandortKnopf(karte: MapLibreMap?, stil: Style?, dunkel: Boolean, glas: LiGl
     Box(
         modifier
             .size(44.dp)
-            .liGlasFlaeche(glas, form, LiGlas.KLEIN, glasToenung(dunkel), dunkel)
+            .liGlasFlaeche(glas, form, LiGlas.KLEIN, glasToenung(dunkel), dunkel, frost = GLAS_FROST)
             .liDruecken(form)
             .semantics { contentDescription = "Mein Standort" }
             .clickable {
@@ -178,20 +179,29 @@ fun StandortKnopf(karte: MapLibreMap?, stil: Style?, dunkel: Boolean, glas: LiGl
  * Tipp dreht nach Norden. Nur Nadel, ohne „N“ (Olaf 26.10.). Ersetzt MapLibres Kompass, der über der Statusleiste lag.
  */
 @Composable
-fun KompassKnopf(karte: MapLibreMap?, richtung: Double, dunkel: Boolean, glas: LiGlasQuelle, modifier: Modifier = Modifier) {
-    if (karte == null || abs(richtung) < 0.5 || abs(richtung - 360) < 0.5) return
+fun KompassKnopf(
+    karte: MapLibreMap?, richtung: Double, neigung: Double, dunkel: Boolean, glas: LiGlasQuelle, modifier: Modifier = Modifier,
+) {
+    val gedreht = abs(richtung) >= 0.5 && abs(richtung - 360) >= 0.5
+    if (karte == null || (!gedreht && neigung < 0.5)) return
     val form = CircleShape
     val rot = Color(if (dunkel) 0xFFFF453A else 0xFFFF3B30)
     val grau = Color(0xFF8E8E93)
     Box(
         modifier
             .size(44.dp)
-            .liGlasFlaeche(glas, form, LiGlas.KLEIN, glasToenung(dunkel), dunkel)
+            .liGlasFlaeche(glas, form, LiGlas.KLEIN, glasToenung(dunkel), dunkel, frost = GLAS_FROST)
             .liDruecken(form)
             .semantics { contentDescription = "Kompass, nach Norden drehen" }
             .clickable { karte.animateCamera(CameraUpdateFactory.bearingTo(0.0), 300) },
     ) {
-        Canvas(Modifier.size(44.dp).rotate(-richtung.toFloat())) {
+        // Kippt mit der Kartenneigung wie bei Apple (f80e1020): erst neigen, dann in der Ebene drehen
+        Canvas(
+            Modifier.size(44.dp).graphicsLayer {
+                rotationX = neigung.toFloat()
+                cameraDistance = 8f * density
+            }.rotate(-richtung.toFloat())
+        ) {
             val m = center
             val l = size.minDimension * 0.30f
             val b = size.minDimension * 0.07f

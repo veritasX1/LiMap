@@ -50,8 +50,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
@@ -99,6 +97,7 @@ private fun LiMapOberflaeche() {
     var karte by remember { mutableStateOf<MapLibreMap?>(null) }
     var stil by remember { mutableStateOf<Style?>(null) }
     var richtung by remember { mutableStateOf(0.0) }
+    var neigung by remember { mutableStateOf(0.0) }
     // Alle Glasflächen brechen die lebende Karte (Olaf 26.10.: „liquid glass, genau wie bei allen anderen elementen“)
     val glas = rememberLiGlasQuelle()
     val toenung = glasToenung(dunkel)
@@ -123,7 +122,9 @@ private fun LiMapOberflaeche() {
 
         DisposableEffect(karte) {
             val k = karte
-            val hoerer = MapLibreMap.OnCameraMoveListener { k?.let { richtung = it.cameraPosition.bearing } }
+            val hoerer = MapLibreMap.OnCameraMoveListener {
+                k?.let { richtung = it.cameraPosition.bearing; neigung = it.cameraPosition.tilt }
+            }
             k?.addOnCameraMoveListener(hoerer)
             onDispose { k?.removeOnCameraMoveListener(hoerer) }
         }
@@ -135,7 +136,7 @@ private fun LiMapOberflaeche() {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             StandortKnopf(karte, stil, dunkel, glas)
-            KompassKnopf(karte, richtung, dunkel, glas)
+            KompassKnopf(karte, richtung, neigung, dunkel, glas)
         }
 
         if (!vorhanden) {
@@ -147,24 +148,18 @@ private fun LiMapOberflaeche() {
         }
 
         // Namensnennung fest an der Karte, 7 dp seitlich, 10 dp über dem Suchfeld (HIG maps, e0eb70a8);
-        // Tipp öffnet später die Quellenseite (554c0a8b). Kontur in Kartenfarbe, damit Linien nicht
-        // durch den Text laufen; bei großer Schrift umbrechen statt aus dem Bild laufen
-        Box(
+        // Tipp öffnet später die Quellenseite (554c0a8b). Auf einer kleinen Glaskapsel mit Frost, weil
+        // Kartennamen nicht ausweichen können (Ottendorf, 0.1.5); bei großer Schrift umbrechen
+        BasicText(
+            Stil.NAMENSNENNUNG,
             Modifier
                 .align(Alignment.BottomStart)
                 .navigationBarsPadding()
                 .padding(start = 7.dp, end = 7.dp, bottom = 12.dp + 52.dp + 10.dp)
-        ) {
-            val schrift = TextStyle(fontSize = 11.sp)
-            BasicText(
-                Stil.NAMENSNENNUNG,
-                style = schrift.copy(
-                    color = Color(if (dunkel) 0xFF1C1C1E else 0xFFFFFFFF),
-                    drawStyle = Stroke(width = 3f, join = StrokeJoin.Round),
-                ),
-            )
-            BasicText(Stil.NAMENSNENNUNG, style = schrift.copy(color = Color(if (dunkel) 0xFFA1A1A8 else 0xFF6E6E73)))
-        }
+                .liGlasFlaeche(glas, RoundedCornerShape(50), LiGlas.KLEIN, toenung, dunkel, frost = GLAS_FROST)
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+            style = TextStyle(fontSize = 11.sp, color = Color(if (dunkel) 0xFFA1A1A8 else 0xFF6E6E73)),
+        )
 
         // Suchfeld unten wie Apple Karten; Suche und Blatt folgen auf eigenen Karten.
         // Mit Lichtkante und Rand, damit es sich auch über der dunklen Karte abhebt (e52e0a32)
@@ -175,7 +170,7 @@ private fun LiMapOberflaeche() {
                 .padding(horizontal = 16.dp, vertical = 12.dp)
                 .fillMaxWidth()
                 .height(52.dp)
-                .liGlasFlaeche(glas, RoundedCornerShape(26.dp), LiGlas.REGULAR, toenung, dunkel),
+                .liGlasFlaeche(glas, RoundedCornerShape(26.dp), LiGlas.REGULAR, toenung, dunkel, frost = GLAS_FROST),
             contentAlignment = Alignment.CenterStart,
         ) {
             BasicText(
@@ -240,6 +235,9 @@ private fun KartenAnsicht(kamera: DoubleArray, modifier: Modifier, bereit: (MapL
 }
 
 /** Tönung aller Glasflächen über der Karte, „normal“ aus dem Glasvergleich (hell 0x66FFFFFF, dunkel 0x38000000). */
+/** Ganz leichter Frost auf allen Glasflächen, damit sie sich von der Karte abheben (Olaf 26.10., c40e0725). */
+val GLAS_FROST = 3.dp
+
 fun glasToenung(dunkel: Boolean): Int = if (dunkel) 0x38000000 else 0x66FFFFFF
 
 /** Glasstreifen hinter der Statusleiste, Höhe der Leiste plus 6 dp, unten ohne Rundung (Fläche bis zum Rand). */
@@ -251,6 +249,6 @@ private fun StatusleistenGlas(glas: LiGlasQuelle, toenung: Int, dunkel: Boolean,
             .fillMaxWidth()
             .height(hoehe)
             // Rounded-Umriss mit Ecke 0, damit liGlasFlaeche eine rechteckige Linse rechnet (Rectangle → halbe Höhe)
-            .liGlasFlaeche(glas, RoundedCornerShape(0.dp, 0.dp, 0.1.dp, 0.1.dp), LiGlas.REGULAR, toenung, dunkel)
+            .liGlasFlaeche(glas, RoundedCornerShape(0.dp, 0.dp, 0.1.dp, 0.1.dp), LiGlas.REGULAR, toenung, dunkel, frost = GLAS_FROST)
     )
 }
