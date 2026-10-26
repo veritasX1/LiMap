@@ -250,11 +250,12 @@ private fun Kachel(
                 .liDruecken(form)
                 .clip(form)
                 // Leere Kacheln undurchsichtig grau (systemGray5)
-                .background(Color(if (modus.verfuegbar || bild != null) 0xFFD9D6CF else if (dunkel) 0xFF2C2C2E else 0xFFE5E5EA)),
+                .background(Color(if (modus.verfuegbar) 0xFFD9D6CF else if (dunkel) 0xFF2C2C2E else 0xFFE5E5EA)),
         ) {
             if (bild != null) {
+                // Ausgegraut (Satellit) nur schwach über dem grauen Grund, im Dunkeln dunkel (Michelle 0.1.24)
                 Image(bild.asImageBitmap(), null, Modifier.size(KACHEL), contentScale = ContentScale.Crop,
-                    alpha = if (modus.verfuegbar) 1f else 0.35f)
+                    alpha = if (modus.verfuegbar) 1f else 0.2f)
             }
             if (gewaehlt) Box(Modifier.size(KACHEL).border(2.5.dp, blau, form))
         }

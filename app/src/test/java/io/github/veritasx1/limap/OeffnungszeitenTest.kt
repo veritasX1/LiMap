@@ -38,6 +38,14 @@ class OeffnungszeitenTest {
     }
 
     @Test
+    fun kommentarAmRegelende() {
+        val o = Oeffnungszeiten.lesen("Mo,Tu,Th 09:00-13:00,15:00-17:30; We 09:00-13:00; Fr 09:00-13:00, \"nach Vereinbarung\"")!!
+        assertEquals(Oeffnungszeiten.Stand(true, "schließt um 13:00"), o.stand(am(0, 10, 40)))
+        assertEquals("nach Vereinbarung", o.kommentar)
+        assertEquals("09:00–13:00", o.woche()[4].second)
+    }
+
+    @Test
     fun unlesbarGibtNull() {
         assertNull(Oeffnungszeiten.lesen("\"nach Vereinbarung\""))
         assertNull(Oeffnungszeiten.lesen("sunrise-sunset"))

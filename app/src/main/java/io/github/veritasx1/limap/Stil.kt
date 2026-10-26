@@ -57,6 +57,8 @@ data class Farbsatz(
     val wohngebietBisZoom: Double? = null,
     /** Bedienelemente immer dunkel, unabhängig vom System (Nacht). */
     val dunkleBedienung: Boolean = false,
+    /** Glas kräftiger tönen: über reinem Weiß/dichtem Muster sonst kaum sichtbar und flimmernd (Schwarzplan). */
+    val kraeftigesGlas: Boolean = false,
 )
 
 object Stil {
@@ -116,7 +118,7 @@ object Stil {
         weg = "#EEEEEE", bahn = "#DDDDDD", grenze = "#CCCCCC", text = "#555555", textLeise = "#999999",
         textHalo = "#FFFFFF", wasserText = "#999999",
         // Ohne Schrift; in der Übersicht Siedlungsflächen schwarz, ab Stadtzoom nur Gebäude (Michelle 0.1.22)
-        beschriftung = false, wohngebietBisZoom = 14.0,
+        beschriftung = false, wohngebietBisZoom = 14.0, kraeftigesGlas = true,
     ).let { it.copy(wohngebiet = "#111111") }
     val SCHWARZPLAN_DUNKEL = SCHWARZPLAN.copy(
         name = "Schwarzplan dunkel", land = "#000000", wasser = "#1A1A1A", wald = "#000000", gruen = "#000000",

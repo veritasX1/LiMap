@@ -138,6 +138,7 @@ private fun LiMapOberflaeche() {
     val suchIndex = remember { Suche(context) }
     LaunchedEffect(suchIndex) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { suchIndex.aufwaermen() } }
 
+    androidx.compose.runtime.CompositionLocalProvider(LocalKraeftigesGlas provides modus.farben(systemDunkel).kraeftigesGlas) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         KartenAnsicht(kamera, Modifier.fillMaxSize().liGlasQuelle(glas)) { karte = it }
 
@@ -274,6 +275,7 @@ private fun LiMapOberflaeche() {
             }
         }
     }
+    }
 }
 
 @Composable
@@ -340,13 +342,23 @@ val GLAS_FROST = 0.dp
  * Tönung aller Glasflächen über der Karte: heller bzw. dunkler als „normal“ aus dem Glasvergleich (0x66FFFFFF /
  * 0x38000000), damit Namen darunter nur blass durchscheinen (c40e0725, Olaf 26.10.).
  */
-fun glasToenung(dunkel: Boolean): Int = if (dunkel) 0x96000000.toInt() else 0x8CFFFFFF.toInt()
+@Composable
+fun glasToenung(dunkel: Boolean): Int =
+    if (LocalKraeftigesGlas.current) nennungToenungFest(dunkel)
+    else if (dunkel) 0x96000000.toInt() else 0x8CFFFFFF.toInt()
+
+/** Stile mit kräftigem Glas (Schwarzplan, Michelle 0.1.24/0.1.25). */
+val LocalKraeftigesGlas = androidx.compose.runtime.staticCompositionLocalOf { false }
 
 /** Nennungskapsel: kräftiger getönt, damit Ortsnamen dahinter nicht als Schatten lesbar sind (Flintbek, 0.1.10). */
 /** Kartenmodi-Blatt: fast deckend, damit keine Kartennamen durchlaufen (0.1.22, Nacht). */
 fun blattToenung(dunkel: Boolean): Int = if (dunkel) 0xF0101012.toInt() else 0xF0F7F7F9.toInt()
 
-fun nennungToenung(dunkel: Boolean): Int = if (dunkel) 0xC8000000.toInt() else 0xC8FFFFFF.toInt()
+@Composable
+fun nennungToenung(dunkel: Boolean): Int =
+    if (LocalKraeftigesGlas.current) (if (dunkel) 0xEB101012.toInt() else 0xEBF7F7F9.toInt()) else nennungToenungFest(dunkel)
+
+private fun nennungToenungFest(dunkel: Boolean): Int = if (dunkel) 0xC8000000.toInt() else 0xC8FFFFFF.toInt()
 
 /** Breiter als das Randband der Linse, damit es außerhalb des Bildschirms liegt. */
 private val STATUSGLAS_UEBERSTAND = 24.dp

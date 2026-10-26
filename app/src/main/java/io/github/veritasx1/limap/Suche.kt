@@ -51,7 +51,9 @@ data class Treffer(
                 // Unbekannte Werte nicht englisch zeigen („Pitch“, „Newspaper“), sondern die deutsche Gruppe
                 val gruppe = teile[0].substringBefore('=')
                 val kategorie = teile[0].substringAfter('=').let { KATEGORIE[it] ?: GRUPPE[gruppe] ?: "Ort" }
-                listOf(kategorie, teile.getOrNull(1) ?: ort).filter { it.isNotEmpty() }.joinToString(" · ")
+                // Ohne Ort/PLZ endete die Adresse mit Komma („Musterstraße 1, “)
+                val wo = (teile.getOrNull(1) ?: ort).trim().trimEnd(',').trim()
+                listOf(kategorie, wo).filter { it.isNotEmpty() }.joinToString(" · ")
             }
         }
 

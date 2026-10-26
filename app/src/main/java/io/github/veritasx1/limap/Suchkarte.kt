@@ -497,7 +497,7 @@ private fun OrtskarteInhalt(t: Treffer, nahe: Pair<Double, Double>?, dunkel: Boo
             var offen by remember(t) { mutableStateOf(false) }
             Abschnitt("Öffnungszeiten", grau)
             if (zeiten == null) {
-                BasicText(oh.trim('"'), style = TextStyle(color = text, fontSize = 17.sp))
+                BasicText(oh.replace("\"", "").ifBlank { oh }, style = TextStyle(color = text, fontSize = 17.sp))
             } else {
                 val stand = zeiten.stand(java.time.LocalDateTime.now())
                 Row(
@@ -513,10 +513,14 @@ private fun OrtskarteInhalt(t: Treffer, nahe: Pair<Double, Double>?, dunkel: Boo
                     )
                     if (stand.hinweis.isNotEmpty()) BasicText(" · ${stand.hinweis}", style = TextStyle(color = text, fontSize = 17.sp))
                 }
-                if (offen) zeiten.woche().forEach { (tag, z) ->
+                zeiten.kommentar?.let { BasicText(it, style = TextStyle(color = grau, fontSize = 15.sp)) }
+                // Heute fett (Michelle 0.1.25)
+                val heute = java.time.LocalDate.now().dayOfWeek.value - 1
+                if (offen) zeiten.woche().forEachIndexed { i, (tag, z) ->
+                    val gewicht = if (i == heute) androidx.compose.ui.text.font.FontWeight.SemiBold else null
                     Row(Modifier.padding(top = 4.dp)) {
-                        BasicText(tag, Modifier.width(40.dp), style = TextStyle(color = grau, fontSize = 15.sp))
-                        BasicText(z, style = TextStyle(color = text, fontSize = 15.sp))
+                        BasicText(tag, Modifier.width(40.dp), style = TextStyle(color = if (i == heute) text else grau, fontSize = 15.sp, fontWeight = gewicht))
+                        BasicText(z, style = TextStyle(color = text, fontSize = 15.sp, fontWeight = gewicht))
                     }
                 }
             }
@@ -534,7 +538,10 @@ private fun OrtskarteInhalt(t: Treffer, nahe: Pair<Double, Double>?, dunkel: Boo
         t.web?.let { adresse ->
             Abschnitt("Website", grau)
             // Öffnet nur auf Tipp den Browser; LiMap selbst geht nicht ins Netz
-            BasicText(adresse.removePrefix("https://").removePrefix("http://").trimEnd('/'), Modifier.clickable {
+            // Nur die Domain, dekodiert („%C3%9F“ → „ß“)
+            val anzeige = runCatching { java.net.URLDecoder.decode(adresse, "UTF-8") }.getOrDefault(adresse)
+                .removePrefix("https://").removePrefix("http://").removePrefix("www.").substringBefore('/')
+            BasicText(anzeige, Modifier.clickable {
                 val ziel = if (adresse.startsWith("http")) adresse else "https://$adresse"
                 runCatching { kontext.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(ziel))) }
             }, style = TextStyle(color = blau, fontSize = 17.sp), maxLines = 1)

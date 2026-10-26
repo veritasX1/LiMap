@@ -29,6 +29,8 @@ class Oeffnungszeiten private constructor(
     /** Je Wochentag (Mo = 0) die Spannen in Minuten ab Tagesbeginn; Ende kann > 1440 sein (über Mitternacht). */
     private val tage: Array<List<IntRange>>,
     val immer: Boolean,
+    /** Kommentare in Anführungszeichen („nach Vereinbarung“), ohne die Zeichen. */
+    val kommentar: String? = null,
 ) {
     /** Stand jetzt: geöffnet? und wann ändert es sich (Text wie Apple). */
     data class Stand(val geoeffnet: Boolean, val hinweis: String)
@@ -69,9 +71,14 @@ class Oeffnungszeiten private constructor(
         fun lesen(roh: String?): Oeffnungszeiten? {
             val text = roh?.trim() ?: return null
             if (text.isEmpty()) return null
-            if (text == "24/7") return Oeffnungszeiten(Array(7) { listOf(0 until 1440) }, true)
+            // Kommentare "…" herauslösen (HUK Kiel: „Fr 09:00-13:00, "nach Vereinbarung"“); nur Kommentar → null
+            val kommentare = Regex("\"([^\"]*)\"").findAll(text).map { it.groupValues[1].trim() }.filter { it.isNotEmpty() }.toList()
+            val ohne = text.replace(Regex("\"[^\"]*\""), "").trim()
+            val kommentar = kommentare.joinToString(", ").ifEmpty { null }
+            if (ohne.isEmpty()) return null
+            if (ohne == "24/7") return Oeffnungszeiten(Array(7) { listOf(0 until 1440) }, true, kommentar)
             val tage = Array<List<IntRange>>(7) { emptyList() }
-            for (regel in text.split(';').map { it.trim() }.filter { it.isNotEmpty() }) {
+            for (regel in ohne.split(';').map { it.trim().trimEnd(',').trim() }.filter { it.isNotEmpty() }) {
                 val teile = regel.split(Regex("\\s+"), limit = 2)
                 val tagTeil: String
                 val zeitTeil: String
@@ -94,7 +101,7 @@ class Oeffnungszeiten private constructor(
                     }
                 }
                 val spannen = if (zeitTeil == "off" || zeitTeil == "closed") emptyList()
-                else zeitTeil.split(',').map { s ->
+                else zeitTeil.split(',').map { it.trim() }.filter { it.isNotEmpty() }.map { s ->
                     val m = Regex("(\\d{1,2}):(\\d{2})-(\\d{1,2}):(\\d{2})").matchEntire(s.trim()) ?: return null
                     val (h1, m1, h2, m2) = m.destructured
                     val von = h1.toInt() * 60 + m1.toInt()
@@ -104,7 +111,7 @@ class Oeffnungszeiten private constructor(
                 }
                 betroffen.forEach { tage[it] = spannen }
             }
-            return Oeffnungszeiten(tage, false)
+            return Oeffnungszeiten(tage, false, kommentar)
         }
     }
 }
