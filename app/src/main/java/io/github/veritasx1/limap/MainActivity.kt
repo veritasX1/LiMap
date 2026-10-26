@@ -118,6 +118,15 @@ private fun LiMapOberflaeche() {
     var modus by remember { mutableStateOf(Kartenmodi.gespeichert(context)) }
     // Kartenfarben folgen dem System; Bedienelemente bei „Nacht“ immer dunkel (1199a10a: helles Glas blendete)
     val dunkel = systemDunkel || modus.farben(systemDunkel).dunkleBedienung
+    // Statussymbole hell auf dem dunklen Glas, auch wenn das System hell ist (Nacht, Olaf 26.10.)
+    val ansichtFuerLeiste = androidx.compose.ui.platform.LocalView.current
+    LaunchedEffect(dunkel) {
+        val fenster = (context as? android.app.Activity)?.window ?: return@LaunchedEffect
+        androidx.core.view.WindowCompat.getInsetsController(fenster, ansichtFuerLeiste).apply {
+            isAppearanceLightStatusBars = !dunkel
+            isAppearanceLightNavigationBars = !dunkel
+        }
+    }
     var modiOffen by rememberSaveable { mutableStateOf(false) }
     val toenung = glasToenung(dunkel)
     // Breite, Länge, Zoom, Richtung, Neigung – übersteht Neuaufbau und Prozessende (355fc1f3)
