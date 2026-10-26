@@ -19,6 +19,7 @@ package io.github.veritasx1.limap
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import android.os.CancellationSignal
 import java.io.File
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -36,7 +37,9 @@ data class Treffer(
             "adresse" -> listOf("Adresse", zusatz.ifEmpty { ort }).filter { it.isNotEmpty() }.joinToString(" · ")
             else -> {
                 val teile = zusatz.split("|")
-                val kategorie = teile[0].substringAfter('=').let { KATEGORIE[it] ?: it.replace('_', ' ').replaceFirstChar(Char::uppercase) }
+                // Unbekannte Werte nicht englisch zeigen („Pitch“, „Newspaper“), sondern die deutsche Gruppe
+                val gruppe = teile[0].substringBefore('=')
+                val kategorie = teile[0].substringAfter('=').let { KATEGORIE[it] ?: GRUPPE[gruppe] ?: "Ort" }
                 listOf(kategorie, teile.getOrNull(1) ?: ort).filter { it.isNotEmpty() }.joinToString(" · ")
             }
         }
@@ -45,8 +48,8 @@ data class Treffer(
     val zoom: Double
         get() = when (art) {
             "ort" -> when (zusatz) { "city" -> 11.5; "town" -> 13.0; "village", "suburb" -> 14.0; else -> 15.0 }
-            "strasse" -> 16.0
-            else -> 17.0
+            "strasse" -> 15.5
+            else -> 16.0
         }
 
     companion object {
@@ -66,6 +69,32 @@ data class Treffer(
             "halt" to "Haltepunkt", "stop_position" to "Haltestelle", "platform" to "Haltestelle", "bus_stop" to "Bushaltestelle",
             "playground" to "Spielplatz", "park" to "Park", "sports_centre" to "Sportzentrum", "swimming_pool" to "Schwimmbad",
             "beach" to "Strand", "camp_site" to "Campingplatz", "marina" to "Hafen", "aerodrome" to "Flugplatz",
+            "pitch" to "Sportplatz", "newsagent" to "Zeitschriften", "newspaper" to "Zeitung", "kiosk" to "Kiosk",
+            "clothes" to "Bekleidung", "hairdresser" to "Friseur", "butcher" to "Fleischerei", "florist" to "Blumen",
+            "convenience" to "Laden", "department_store" to "Kaufhaus", "doityourself" to "Baumarkt",
+            "car_repair" to "Autowerkstatt", "car" to "Autohaus", "bicycle" to "Fahrradladen", "optician" to "Optiker",
+            "shoes" to "Schuhe", "books" to "Bücher", "chemist" to "Drogerie", "furniture" to "Möbel",
+            "electronics" to "Elektronik", "beverages" to "Getränke", "ice_cream" to "Eiscafé", "biergarten" to "Biergarten",
+            "theatre" to "Theater", "cinema" to "Kino", "community_centre" to "Gemeindehaus", "social_facility" to "Sozialeinrichtung",
+            "nursing_home" to "Pflegeheim", "veterinary" to "Tierarzt", "toilets" to "Toiletten", "recycling" to "Wertstoffe",
+            "charging_station" to "Ladesäule", "bicycle_parking" to "Fahrradstellplatz", "atm" to "Geldautomat",
+            "university" to "Universität", "college" to "Hochschule", "nature_reserve" to "Naturschutzgebiet",
+            "garden" to "Garten", "golf_course" to "Golfplatz", "stadium" to "Stadion", "fitness_centre" to "Fitness",
+            "memorial" to "Gedenkstätte", "monument" to "Denkmal", "castle" to "Burg/Schloss", "church" to "Kirche",
+            "ruins" to "Ruine", "archaeological_site" to "Bodendenkmal", "windmill" to "Mühle", "lighthouse" to "Leuchtturm",
+            "tower" to "Turm", "water_tower" to "Wasserturm", "peak" to "Gipfel", "bay" to "Bucht", "lake" to "See",
+            "picnic_site" to "Rastplatz", "information" to "Information", "artwork" to "Kunstwerk", "zoo" to "Zoo",
+            "theme_park" to "Freizeitpark", "apartment" to "Ferienwohnung", "hostel" to "Herberge", "chalet" to "Ferienhaus",
+            "ferry_terminal" to "Fähranleger", "taxi" to "Taxi", "car_rental" to "Autovermietung", "company" to "Firma",
+            "government" to "Behörde", "insurance" to "Versicherung", "estate_agent" to "Makler", "lawyer" to "Anwalt",
+            "physiotherapist" to "Physiotherapie", "clinic" to "Klinik",
+        )
+        /** Deutsche Gruppe, wenn der genaue Wert unbekannt ist. */
+        private val GRUPPE = mapOf(
+            "amenity" to "Einrichtung", "shop" to "Geschäft", "tourism" to "Tourismus", "leisure" to "Freizeit",
+            "historic" to "Geschichte", "office" to "Büro", "craft" to "Handwerk", "healthcare" to "Gesundheit",
+            "railway" to "Bahn", "public_transport" to "Nahverkehr", "aeroway" to "Luftfahrt", "natural" to "Natur",
+            "man_made" to "Bauwerk", "sport" to "Sport",
         )
     }
 }
@@ -83,10 +112,17 @@ class Suche(context: Context) {
      * Treffer für [anfrage]: jedes Wort als Präfix (Tippfehler-Toleranz folgt), sortiert nach Rang, dann Nähe zu
      * [nahe] (Kartenmitte). Höchstens [anzahl].
      */
-    fun suchen(anfrage: String, nahe: Pair<Double, Double>?, anzahl: Int = 30): List<Treffer> {
+    /** Öffnet die Datei und lädt die ersten Seiten vorab, damit der erste Buchstabe nicht warten muss. */
+    fun aufwaermen() {
+        val d = db ?: return
+        d.rawQuery("SELECT docid FROM suche WHERE suche MATCH 'k*' LIMIT 1", null).use { it.moveToFirst() }
+    }
+
+    fun suchen(anfrage: String, nahe: Pair<Double, Double>?, anzahl: Int = 30, abbruch: CancellationSignal? = null): List<Treffer> {
         val d = db ?: return emptyList()
         val woerter = anfrage.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
         if (woerter.isEmpty()) return emptyList()
+        val beginn = android.os.SystemClock.elapsedRealtime()
         val ausdruck = woerter.joinToString(" ") { "$it*" }
         // Bei 1–2 Zeichen nur die kleine Ortstabelle (sonst sortiert „k*“ Hunderttausende Zeilen, 450 ms)
         val kurz = woerter.sumOf { it.length } <= 2 && kurzVorhanden(d)
@@ -94,14 +130,18 @@ class Suche(context: Context) {
         val liste = ArrayList<Treffer>()
         d.rawQuery(
             "SELECT t.art, t.name, t.zusatz, t.ort, t.lat, t.lon, t.rang FROM $tabelle s JOIN treffer t ON t.id = s.docid " +
-                "WHERE $tabelle MATCH ? ORDER BY t.rang DESC LIMIT 400",
-            arrayOf(ausdruck),
+                // docid ist nach Rang absteigend vergeben (datenbank.py): die ersten Zeilen sind die wichtigsten,
+                // ohne ORDER BY hört SQLite nach LIMIT auf statt alle Treffer zu sortieren
+                "WHERE $tabelle MATCH ? LIMIT 200",
+            arrayOf(ausdruck), abbruch,
         ).use { c ->
             while (c.moveToNext()) liste += Treffer(
                 c.getString(0), c.getString(1), c.getString(2) ?: "", c.getString(3) ?: "",
                 c.getDouble(4), c.getDouble(5), c.getInt(6),
             )
         }
+        // Messpunkt für Michelle: logcat -s LiMapSuche
+        android.util.Log.d("LiMapSuche", "„$anfrage“ ${liste.size} Treffer in ${android.os.SystemClock.elapsedRealtime() - beginn} ms")
         // Rang zuerst, innerhalb gleichen Rangs der nähere Treffer; genauer Namensanfang hebt leicht
         return liste.sortedWith(
             compareByDescending<Treffer> { it.rang + if (it.name.lowercase().startsWith(woerter[0])) 5 else 0 }

@@ -50,6 +50,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicText
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import android.os.CancellationSignal
+import android.os.OperationCanceledException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.Row
@@ -159,6 +163,8 @@ fun Suchkarte(
     glas: LiGlasQuelle,
     suche: Suche,
     nahe: () -> Pair<Double, Double>?,
+    /** Eigener Standort für die Entfernung in der Ortskarte; null = Zeile weglassen (wie Apple). */
+    standort: () -> Pair<Double, Double>?,
     /** Treffer gewählt; [untenFrei] = Höhe der Ortskarte, damit die Kamera den Ort darüber mittig setzt. */
     waehlen: (Treffer, Dp) -> Unit,
     modifier: Modifier = Modifier,
@@ -268,7 +274,7 @@ fun Suchkarte(
         }
         val gewaehlt = zustand.gewaehlt
         if (gewaehlt != null) {
-            OrtskarteInhalt(gewaehlt, nahe(), dunkel, glas) {
+            OrtskarteInhalt(gewaehlt, standort(), dunkel, glas) {
                 zustand.gewaehlt = null
                 einrasten(Stufe.FLACH)
             }
@@ -351,7 +357,12 @@ fun Suchkarte(
             if (zustand.anfrage.isBlank()) { treffer = emptyList(); return@LaunchedEffect }
             delay(50) // beim schnellen Tippen nicht jede Taste suchen
             val ort = nahe()
-            treffer = withContext(Dispatchers.IO) { suche.suchen(zustand.anfrage, ort) }
+            // Eine ältere Abfrage abbrechen, sobald weitergetippt wird; sonst warten neue auf sie (0.1.20)
+            val abbruch = CancellationSignal()
+            currentCoroutineContext()[Job]?.invokeOnCompletion { if (it != null) abbruch.cancel() }
+            treffer = try {
+                withContext(Dispatchers.IO) { suche.suchen(zustand.anfrage, ort, abbruch = abbruch) }
+            } catch (e: OperationCanceledException) { return@LaunchedEffect }
         }
         if (zustand.stufe != Stufe.FLACH && zustand.anfrage.isNotBlank()) {
             val text = Color(if (dunkel) 0xFFFFFFFF else 0xFF000000)
@@ -468,6 +479,7 @@ private fun OrtskarteInhalt(t: Treffer, nahe: Pair<Double, Double>?, dunkel: Boo
         BasicText("Koordinaten", Modifier.padding(top = 20.dp), style = TextStyle(color = grau, fontSize = 13.sp))
         BasicText("$breite, $laenge", style = TextStyle(color = text, fontSize = 17.sp))
         if (nahe != null) {
+            // Vom eigenen Standort aus (Apple), nicht von der Kartenmitte
             val km = Suche.abstandKm(nahe.first, nahe.second, t.lat, t.lon)
             BasicText("Entfernung", Modifier.padding(top = 12.dp), style = TextStyle(color = grau, fontSize = 13.sp))
             BasicText(if (km < 1) "${(km * 1000).toInt()} m" else "%.1f km".format(km).replace('.', ','), style = TextStyle(color = text, fontSize = 17.sp))

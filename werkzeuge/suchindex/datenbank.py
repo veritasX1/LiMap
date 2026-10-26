@@ -72,6 +72,12 @@ def main(ein, aus):
         -- Für 1–2 Zeichen: nur Orte ab Weiler, damit „k“ nicht Hunderttausende Treffer sortiert (0.1.19: 450 ms)
         CREATE VIRTUAL TABLE suche_kurz USING fts4(name, tokenize=unicode61 "remove_diacritics=2", prefix="1,2");
     """)
+    def rang_von(z):
+        return RANG_ORT.get(z[2], 20) if z[0] == "ort" else RANG[z[0]]
+
+    # docid nach Rang absteigend: FTS4 liefert Treffer in docid-Reihenfolge, die App kann so nach den ersten
+    # N Zeilen aufhören statt alle Treffer zu sortieren (0.1.20: „k“ auf dem g84 > 1 s)
+    rest.sort(key=lambda z: (-rang_von(z), len(z[1]), z[1]))
     for i, (art, name, zusatz, lat, lon) in enumerate(rest, 1):
         if art == "ort":
             rang, ort = RANG_ORT.get(zusatz, 20), ""

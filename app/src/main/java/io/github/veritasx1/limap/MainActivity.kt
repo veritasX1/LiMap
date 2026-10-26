@@ -125,6 +125,7 @@ private fun LiMapOberflaeche() {
     val suche = rememberSuchkartenZustand()
     val dichte = androidx.compose.ui.platform.LocalDensity.current
     val suchIndex = remember { Suche(context) }
+    LaunchedEffect(suchIndex) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { suchIndex.aufwaermen() } }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         KartenAnsicht(kamera, Modifier.fillMaxSize().liGlasQuelle(glas)) { karte = it }
@@ -226,6 +227,10 @@ private fun LiMapOberflaeche() {
             suche, gesamt = maxHeight, oben = oben, unten = unten, quer = quer, dunkel = dunkel, glas = glas,
             suche = suchIndex,
             nahe = { karte?.cameraPosition?.target?.let { it.latitude to it.longitude } },
+            standort = {
+                karte?.locationComponent?.takeIf { it.isLocationComponentActivated }?.lastKnownLocation
+                    ?.let { it.latitude to it.longitude }
+            },
             waehlen = { t, untenFrei ->
                 // Ort mittig im freien Teil über der Ortskarte (Kamera-Polster unten = Kartenhöhe)
                 val polster = with(dichte) { untenFrei.toPx() }.toDouble()
