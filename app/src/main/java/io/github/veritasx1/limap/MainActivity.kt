@@ -103,6 +103,7 @@ private fun LiMapOberflaeche() {
     val toenung = glasToenung(dunkel)
     // Breite, Länge, Zoom, Richtung, Neigung – übersteht Neuaufbau und Prozessende (355fc1f3)
     val kamera = rememberSaveable { doubleArrayOf(54.3233, 10.1228, 11.0, 0.0, 0.0) }
+    var zoom by remember { mutableStateOf(kamera[2]) }
 
     Box(Modifier.fillMaxSize()) {
         KartenAnsicht(kamera, Modifier.fillMaxSize().liGlasQuelle(glas)) { karte = it }
@@ -123,7 +124,7 @@ private fun LiMapOberflaeche() {
         DisposableEffect(karte) {
             val k = karte
             val hoerer = MapLibreMap.OnCameraMoveListener {
-                k?.let { richtung = it.cameraPosition.bearing; neigung = it.cameraPosition.tilt }
+                k?.let { richtung = it.cameraPosition.bearing; neigung = it.cameraPosition.tilt; zoom = it.cameraPosition.zoom }
             }
             k?.addOnCameraMoveListener(hoerer)
             onDispose { k?.removeOnCameraMoveListener(hoerer) }
@@ -136,6 +137,7 @@ private fun LiMapOberflaeche() {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             StandortKnopf(karte, stil, dunkel, glas)
+            DreiDKnopf(karte, zoom, neigung, dunkel, glas)
             KompassKnopf(karte, richtung, neigung, dunkel, glas)
         }
 
@@ -201,6 +203,7 @@ private fun KartenAnsicht(kamera: DoubleArray, modifier: Modifier, bereit: (MapL
                     LatLngBounds.from(Stil.NORD, Stil.OST, Stil.SUED, Stil.WEST)
                 )
                 k.setMinZoomPreference(6.0)
+                Neigen.einrichten(context, k)
                 // Eigener Kompass im Knopfstapel (KompassKnopf); MapLibres lag über der Statusleiste (91b6931c)
                 k.uiSettings.isCompassEnabled = false
                 k.uiSettings.isLogoEnabled = false

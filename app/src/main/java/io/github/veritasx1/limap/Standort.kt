@@ -190,18 +190,17 @@ fun KompassKnopf(
     Box(
         modifier
             .size(44.dp)
+            // Die ganze Glasscheibe kippt mit der Kartenneigung wie bei Apple, Nadel inklusive (f80e1020, Olaf)
+            .graphicsLayer {
+                rotationX = neigung.toFloat()
+                cameraDistance = 8f * density
+            }
             .liGlasFlaeche(glas, form, LiGlas.KLEIN, glasToenung(dunkel), dunkel, frost = GLAS_FROST)
             .liDruecken(form)
             .semantics { contentDescription = "Kompass, nach Norden drehen" }
             .clickable { karte.animateCamera(CameraUpdateFactory.bearingTo(0.0), 300) },
     ) {
-        // Kippt mit der Kartenneigung wie bei Apple (f80e1020): erst neigen, dann in der Ebene drehen
-        Canvas(
-            Modifier.size(44.dp).graphicsLayer {
-                rotationX = neigung.toFloat()
-                cameraDistance = 8f * density
-            }.rotate(-richtung.toFloat())
-        ) {
+        Canvas(Modifier.size(44.dp).rotate(-richtung.toFloat())) {
             val m = center
             val l = size.minDimension * 0.30f
             val b = size.minDimension * 0.07f
@@ -210,3 +209,36 @@ fun KompassKnopf(
         }
     }
 }
+
+/**
+ * 3D/2D-Knopf wie Apple ab Straßenzoom: neigt die Karte auf 3D bzw. zurück auf 0° – Alternative zur
+ * Zweifingergeste, auch für Bedienungshilfen (Fehler „Neigen mit zwei Fingern äußerst mühsam“).
+ */
+@Composable
+fun DreiDKnopf(karte: MapLibreMap?, zoom: Double, neigung: Double, dunkel: Boolean, glas: LiGlasQuelle, modifier: Modifier = Modifier) {
+    if (karte == null || zoom < DREI_D_AB_ZOOM) return
+    val geneigt = neigung >= 1.0
+    val form = CircleShape
+    Box(
+        modifier
+            .size(44.dp)
+            .liGlasFlaeche(glas, form, LiGlas.KLEIN, glasToenung(dunkel), dunkel, frost = GLAS_FROST)
+            .liDruecken(form)
+            .semantics { contentDescription = if (geneigt) "Karte flach (2D)" else "Karte in 3D neigen" }
+            .clickable { karte.animateCamera(CameraUpdateFactory.tiltTo(if (geneigt) 0.0 else DREI_D_NEIGUNG), 400) },
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.foundation.text.BasicText(
+            if (geneigt) "2D" else "3D",
+            style = androidx.compose.ui.text.TextStyle(
+                color = Color(if (dunkel) 0xFFEBEBF5 else 0xFF1C1C1E),
+                fontSize = androidx.compose.ui.unit.TextUnit(15f, androidx.compose.ui.unit.TextUnitType.Sp),
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            ),
+        )
+    }
+}
+
+/** Ab diesem Zoom (Straßen) zeigt Apple den 3D-Knopf; Neigung wie Apples 3D-Ansicht, Messung steht aus. */
+const val DREI_D_AB_ZOOM = 15.0
+const val DREI_D_NEIGUNG = 55.0
