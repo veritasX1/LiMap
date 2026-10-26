@@ -27,13 +27,15 @@ def main(ein, aus):
     zeilen = []
     with open(ein, encoding="utf-8") as f:
         for z in f:
-            art, name, zusatz, lat, lon = z.rstrip("\n").split("\t")
+            teile = z.rstrip("\n").split("\t")
+            art, name, zusatz, lat, lon = teile[:5]
+            details = teile[5] if len(teile) > 5 else ""
             if name:
-                zeilen.append([art, name, zusatz, float(lat), float(lon)])
+                zeilen.append([art, name, zusatz, float(lat), float(lon), details])
 
     # Orte für den Zusatz „nächster Ort“
     orte = defaultdict(list)
-    for art, name, zusatz, lat, lon in zeilen:
+    for art, name, zusatz, lat, lon, _ in zeilen:
         if art == "ort" and zusatz in ("city", "town", "village", "suburb"):
             orte[(int(lat / ZELLE), int(lon / ZELLE))].append((name, lat, lon))
 
@@ -67,7 +69,7 @@ def main(ein, aus):
     db.executescript("""
         DROP TABLE IF EXISTS treffer; DROP TABLE IF EXISTS suche; DROP TABLE IF EXISTS suche_kurz;
         CREATE TABLE treffer(id INTEGER PRIMARY KEY, art TEXT, name TEXT, zusatz TEXT, ort TEXT,
-                             lat REAL, lon REAL, rang INTEGER);
+                             lat REAL, lon REAL, rang INTEGER, details TEXT);
         CREATE VIRTUAL TABLE suche USING fts4(name, ort, tokenize=unicode61 "remove_diacritics=2", prefix="2,3");
         -- Für 1–2 Zeichen: nur Orte ab Weiler, damit „k“ nicht Hunderttausende Treffer sortiert (0.1.19: 450 ms)
         CREATE VIRTUAL TABLE suche_kurz USING fts4(name, tokenize=unicode61 "remove_diacritics=2", prefix="1,2");
@@ -78,7 +80,7 @@ def main(ein, aus):
     # docid nach Rang absteigend: FTS4 liefert Treffer in docid-Reihenfolge, die App kann so nach den ersten
     # N Zeilen aufhören statt alle Treffer zu sortieren (0.1.20: „k“ auf dem g84 > 1 s)
     rest.sort(key=lambda z: (-rang_von(z), len(z[1]), z[1]))
-    for i, (art, name, zusatz, lat, lon) in enumerate(rest, 1):
+    for i, (art, name, zusatz, lat, lon, details) in enumerate(rest, 1):
         if art == "ort":
             rang, ort = RANG_ORT.get(zusatz, 20), ""
         else:
@@ -89,7 +91,8 @@ def main(ein, aus):
             ort = " ".join(w for w in ort.split() if not w.isdigit())
             if not ort:
                 ort = naechster_ort(lat, lon)
-        db.execute("INSERT INTO treffer VALUES (?,?,?,?,?,?,?,?)", (i, art, name, zusatz, ort, lat, lon, rang))
+        db.execute("INSERT INTO treffer VALUES (?,?,?,?,?,?,?,?,?)",
+                   (i, art, name, zusatz, ort, lat, lon, rang, details or None))
         db.execute("INSERT INTO suche(docid, name, ort) VALUES (?,?,?)", (i, name, ort))
         if art == "ort" and rang >= 40:
             db.execute("INSERT INTO suche_kurz(docid, name) VALUES (?,?)", (i, name))

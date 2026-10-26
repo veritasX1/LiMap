@@ -28,7 +28,18 @@ import kotlin.math.hypot
 data class Treffer(
     val art: String, val name: String, val zusatz: String, val ort: String,
     val lat: Double, val lon: Double, val rang: Int,
+    /** Ausgewählte OSM-Tags für die Ortskarte (opening_hours, phone, website, wheelchair, addr:* …). */
+    val details: Map<String, String> = emptyMap(),
 ) {
+    val telefon get() = details["phone"] ?: details["contact:phone"]
+    val web get() = details["website"] ?: details["contact:website"]
+    val adresse: String?
+        get() {
+            val strasse = listOfNotNull(details["addr:street"], details["addr:housenumber"]).joinToString(" ")
+            val ort = listOfNotNull(details["addr:postcode"], details["addr:city"]).joinToString(" ")
+            return listOf(strasse, ort).filter { it.isNotBlank() }.joinToString(", ").ifBlank { null }
+        }
+
     /** Zweite Zeile wie Apple: Art · Ort (bzw. Adresse bei Einrichtungen). */
     val unterzeile: String
         get() = when (art) {
@@ -127,9 +138,11 @@ class Suche(context: Context) {
         // Bei 1–2 Zeichen nur die kleine Ortstabelle (sonst sortiert „k*“ Hunderttausende Zeilen, 450 ms)
         val kurz = woerter.sumOf { it.length } <= 2 && kurzVorhanden(d)
         val tabelle = if (kurz) "suche_kurz" else "suche"
+        // Ältere Suchdateien (vor 0.1.25) haben keine Spalte details
+        val detailSpalte = if (detailsVorhanden(d)) "t.details" else "NULL"
         val liste = ArrayList<Treffer>()
         d.rawQuery(
-            "SELECT t.art, t.name, t.zusatz, t.ort, t.lat, t.lon, t.rang FROM $tabelle s JOIN treffer t ON t.id = s.docid " +
+            "SELECT t.art, t.name, t.zusatz, t.ort, t.lat, t.lon, t.rang, $detailSpalte FROM $tabelle s JOIN treffer t ON t.id = s.docid " +
                 // docid ist nach Rang absteigend vergeben (datenbank.py): die ersten Zeilen sind die wichtigsten,
                 // ohne ORDER BY hört SQLite nach LIMIT auf statt alle Treffer zu sortieren
                 "WHERE $tabelle MATCH ? LIMIT 200",
@@ -138,6 +151,9 @@ class Suche(context: Context) {
             while (c.moveToNext()) liste += Treffer(
                 c.getString(0), c.getString(1), c.getString(2) ?: "", c.getString(3) ?: "",
                 c.getDouble(4), c.getDouble(5), c.getInt(6),
+                c.getString(7)?.split('\u001F')?.mapNotNull { kv ->
+                    kv.indexOf('=').takeIf { it > 0 }?.let { kv.substring(0, it) to kv.substring(it + 1) }
+                }?.toMap() ?: emptyMap(),
             )
         }
         // Messpunkt für Michelle: logcat -s LiMapSuche
@@ -148,6 +164,11 @@ class Suche(context: Context) {
                 .thenBy { t -> nahe?.let { abstandKm(it.first, it.second, t.lat, t.lon) } ?: 0.0 }
         ).take(anzahl)
     }
+
+    private var detailsSpalte: Boolean? = null
+    private fun detailsVorhanden(d: SQLiteDatabase): Boolean = detailsSpalte ?: d.rawQuery(
+        "SELECT 1 FROM pragma_table_info('treffer') WHERE name = 'details'", null,
+    ).use { it.moveToFirst() }.also { detailsSpalte = it }
 
     private var kurzTabelle: Boolean? = null
     private fun kurzVorhanden(d: SQLiteDatabase): Boolean = kurzTabelle ?: d.rawQuery(

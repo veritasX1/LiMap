@@ -46,6 +46,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicText
@@ -465,7 +466,7 @@ private fun TrefferSymbol(t: Treffer, dunkel: Boolean) {
 private fun OrtskarteInhalt(t: Treffer, nahe: Pair<Double, Double>?, dunkel: Boolean, glas: LiGlasQuelle, schliessen: () -> Unit) {
     val text = Color(if (dunkel) 0xFFFFFFFF else 0xFF000000)
     val grau = Color(if (dunkel) 0xFF98989F else 0xFF6E6E73)
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+    Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 20.dp)) {
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f).padding(top = 4.dp)) {
                 BasicText(t.name, style = TextStyle(color = text, fontSize = 26.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold))
@@ -489,15 +490,73 @@ private fun OrtskarteInhalt(t: Treffer, nahe: Pair<Double, Double>?, dunkel: Boo
                 }
             }
         }
+        // Öffnungszeiten wie Apple: „Geöffnet“ grün / „Geschlossen“ rot, Tipp klappt die Woche auf
+        val oh = t.details["opening_hours"]
+        if (oh != null) {
+            val zeiten = remember(oh) { Oeffnungszeiten.lesen(oh) }
+            var offen by remember(t) { mutableStateOf(false) }
+            Abschnitt("Öffnungszeiten", grau)
+            if (zeiten == null) {
+                BasicText(oh.trim('"'), style = TextStyle(color = text, fontSize = 17.sp))
+            } else {
+                val stand = zeiten.stand(java.time.LocalDateTime.now())
+                Row(
+                    Modifier.clickable(interactionSource = null, indication = null) { offen = !offen }
+                        .semantics { stateDescription = if (offen) "Woche aufgeklappt" else "Woche zugeklappt" },
+                ) {
+                    BasicText(
+                        if (stand.geoeffnet) "Geöffnet" else "Geschlossen",
+                        style = TextStyle(
+                            color = Color(if (stand.geoeffnet) (if (dunkel) 0xFF30D158 else 0xFF248A3D) else (if (dunkel) 0xFFFF453A else 0xFFD70015)),
+                            fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                        ),
+                    )
+                    if (stand.hinweis.isNotEmpty()) BasicText(" · ${stand.hinweis}", style = TextStyle(color = text, fontSize = 17.sp))
+                }
+                if (offen) zeiten.woche().forEach { (tag, z) ->
+                    Row(Modifier.padding(top = 4.dp)) {
+                        BasicText(tag, Modifier.width(40.dp), style = TextStyle(color = grau, fontSize = 15.sp))
+                        BasicText(z, style = TextStyle(color = text, fontSize = 15.sp))
+                    }
+                }
+            }
+        }
+        t.adresse?.let { Abschnitt("Adresse", grau); BasicText(it, style = TextStyle(color = text, fontSize = 17.sp)) }
+        val kontext = androidx.compose.ui.platform.LocalContext.current
+        val blau = Color(if (dunkel) 0xFF0A84FF else 0xFF007AFF)
+        t.telefon?.let { nummer ->
+            Abschnitt("Telefon", grau)
+            // Wählt nur vor (ACTION_DIAL, keine Berechtigung); anrufen tut erst die Telefon-App
+            BasicText(nummer, Modifier.clickable {
+                kontext.startActivity(android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + nummer.replace(" ", ""))))
+            }, style = TextStyle(color = blau, fontSize = 17.sp))
+        }
+        t.web?.let { adresse ->
+            Abschnitt("Website", grau)
+            // Öffnet nur auf Tipp den Browser; LiMap selbst geht nicht ins Netz
+            BasicText(adresse.removePrefix("https://").removePrefix("http://").trimEnd('/'), Modifier.clickable {
+                val ziel = if (adresse.startsWith("http")) adresse else "https://$adresse"
+                runCatching { kontext.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(ziel))) }
+            }, style = TextStyle(color = blau, fontSize = 17.sp), maxLines = 1)
+        }
+        t.details["wheelchair"]?.let { w ->
+            val text2 = when (w) { "yes" -> "Rollstuhlgerecht"; "limited" -> "Teilweise rollstuhlgerecht"; "no" -> "Nicht rollstuhlgerecht"; else -> null }
+            if (text2 != null) { Abschnitt("Barrierefreiheit", grau); BasicText(text2, style = TextStyle(color = text, fontSize = 17.sp)) }
+        }
         val breite = "%.5f° %s".format(kotlin.math.abs(t.lat), if (t.lat >= 0) "N" else "S").replace('.', ',')
         val laenge = "%.5f° %s".format(kotlin.math.abs(t.lon), if (t.lon >= 0) "O" else "W").replace('.', ',')
-        BasicText("Koordinaten", Modifier.padding(top = 20.dp), style = TextStyle(color = grau, fontSize = 13.sp))
+        Abschnitt("Koordinaten", grau)
         BasicText("$breite, $laenge", style = TextStyle(color = text, fontSize = 17.sp))
         if (nahe != null) {
             // Vom eigenen Standort aus (Apple), nicht von der Kartenmitte
             val km = Suche.abstandKm(nahe.first, nahe.second, t.lat, t.lon)
-            BasicText("Entfernung", Modifier.padding(top = 12.dp), style = TextStyle(color = grau, fontSize = 13.sp))
+            Abschnitt("Entfernung", grau)
             BasicText(if (km < 1) "${(km * 1000).toInt()} m" else "%.1f km".format(km).replace('.', ','), style = TextStyle(color = text, fontSize = 17.sp))
         }
+        BasicText("Daten: © OpenStreetMap-Mitwirkende", Modifier.padding(top = 20.dp, bottom = 24.dp), style = TextStyle(color = grau, fontSize = 11.sp))
     }
 }
+
+@Composable
+private fun Abschnitt(titel: String, grau: Color) =
+    BasicText(titel, Modifier.padding(top = 16.dp), style = TextStyle(color = grau, fontSize = 13.sp))

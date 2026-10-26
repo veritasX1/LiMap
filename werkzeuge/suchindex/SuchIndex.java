@@ -22,7 +22,8 @@ import java.util.zip.Inflater;
 
 /**
  * Liest einen OSM-PBF-Auszug (eigener Protobuf-Leser, keine Fremdbibliothek) und schreibt die Suchtreffer für
- * LiMaps Offline-Suche (3f4fa0a6) als TSV: art, name, zusatz, breite, laenge.
+ * LiMaps Offline-Suche (3f4fa0a6) als TSV: art, name, zusatz, breite, laenge, details. details trägt für die
+ * Ortskarte (c59661d7) ausgewählte Tags als schluessel=wert, getrennt durch \u001F.
  * Arten: ort (place), poi (amenity/shop/tourism/leisure/…), strasse (benannte highway-Wege), adresse
  * (addr:street + addr:housenumber an Knoten und Wegen). Wege bekommen die Lage ihres mittleren Knotens.
  * Aufruf: java SuchIndex.java auszug.osm.pbf treffer.tsv
@@ -200,9 +201,28 @@ public class SuchIndex {
 
     static String sauber(String s) { return s == null ? "" : s.replace('\t', ' ').replace('\n', ' '); }
 
+    static final String[] DETAILS = {"opening_hours", "phone", "contact:phone", "website", "contact:website",
+            "wheelchair", "addr:street", "addr:housenumber", "addr:postcode", "addr:city", "cuisine", "operator",
+            "description", "email", "contact:email"};
+
     static void zeile(PrintWriter aus, String art, String name, String zusatz, int lat, int lon) {
+        zeile(aus, art, name, zusatz, lat, lon, null);
+    }
+
+    static void zeile(PrintWriter aus, String art, String name, String zusatz, int lat, int lon, Map<String, String> t) {
         aus.print(art); aus.print('\t'); aus.print(sauber(name)); aus.print('\t'); aus.print(sauber(zusatz));
-        aus.print('\t'); aus.print(lat / 1e7); aus.print('\t'); aus.println(lon / 1e7);
+        aus.print('\t'); aus.print(lat / 1e7); aus.print('\t'); aus.print(lon / 1e7); aus.print('\t');
+        if (t != null) {
+            boolean erst = true;
+            for (String k : DETAILS) {
+                String v = t.get(k);
+                if (v == null) continue;
+                if (!erst) aus.print('\u001F');
+                aus.print(k); aus.print('='); aus.print(sauber(v).replace('\u001F', ' '));
+                erst = false;
+            }
+        }
+        aus.println();
     }
 
     static void treffer(Map<String, String> t, int lat, int lon, boolean istWeg, PrintWriter aus) {
@@ -220,7 +240,7 @@ public class SuchIndex {
             String z = s + "=" + t.get(s);
             if (!t.containsKey("addr:housenumber") && !ortZusatz.isEmpty()) z += "|" + ortZusatz;
             else if (t.containsKey("addr:street")) z += "|" + t.get("addr:street") + " " + t.getOrDefault("addr:housenumber", "") + ", " + ortZusatz;
-            zeile(aus, "poi", name, z, lat, lon);
+            zeile(aus, "poi", name, z, lat, lon, t);
             return;
         }
         if (istWeg && t.containsKey("highway")) zeile(aus, "strasse", name, t.get("highway"), lat, lon);
