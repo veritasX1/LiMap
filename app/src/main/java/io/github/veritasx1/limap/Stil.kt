@@ -45,6 +45,10 @@ data class Farbsatz(
     val weg: String,
     val bahn: String,
     val grenze: String,
+    val text: String,
+    val textLeise: String,
+    val textHalo: String,
+    val wasserText: String,
 )
 
 object Stil {
@@ -56,6 +60,7 @@ object Stil {
         autobahn = "#F8D477", autobahnRand = "#E3B95B",
         hauptstrasse = "#FFFFFF", strasse = "#FFFFFF", strassenRand = "#DCD8CF",
         weg = "#D6D1C6", bahn = "#C4C0B8", grenze = "#B9A9C9",
+        text = "#3C3C43", textLeise = "#6E6E73", textHalo = "#FFFFFF", wasserText = "#3F7FB5",
     )
 
     val DUNKEL = Farbsatz(
@@ -66,6 +71,7 @@ object Stil {
         autobahn = "#8A7444", autobahnRand = "#6B5A35",
         hauptstrasse = "#5B5B60", strasse = "#4A4A4F", strassenRand = "#3A3A3E",
         weg = "#47474B", bahn = "#55555A", grenze = "#6E5F80",
+        text = "#EBEBF5", textLeise = "#A1A1A8", textHalo = "#1C1C1E", wasserText = "#7FB1DA",
     )
 
     /** Kamera und Kacheln auf die Testregion Schleswig-Holstein begrenzt (Olaf 26.10.). */
@@ -79,7 +85,7 @@ object Stil {
         val quelle = JSONObject()
             .put("type", "vector")
             .put("url", "pmtiles://file://$pmtiles")
-            .put("attribution", "© OpenStreetMap-Mitwirkende")
+            .put("attribution", "© OpenMapTiles © OpenStreetMap-Mitwirkende")
         val ebenen = JSONArray()
         fun ebene(id: String, typ: String, schicht: String?, filter: Any?, paint: JSONObject, layout: JSONObject? = null, minzoom: Int? = null) {
             val e = JSONObject().put("id", id).put("type", typ).put("paint", paint)
@@ -145,8 +151,31 @@ object Stil {
             .put("line-dasharray", JSONArray("[3, 2]"))
             .put("line-width", zoomLinear(5 to 0.8, 12 to 2.0)))
 
+        // Beschriftung: Glyphen liegen in assets/schrift (Noto Sans, OFL), nichts aus dem Netz
+        val name = JSONArray("""["coalesce", ["get", "name:de"], ["get", "name_de"], ["get", "name"]]""")
+        fun schrift(farbe: String, groesse: Any, schnitt: String = "Regular") = Pair(
+            JSONObject()
+                .put("text-field", name)
+                .put("text-font", JSONArray().put("Noto Sans $schnitt"))
+                .put("text-size", groesse),
+            JSONObject().put("text-color", farbe).put("text-halo-color", f.textHalo).put("text-halo-width", 1.5),
+        )
+        schrift(f.wasserText, zoomLinear(8 to 11.0, 16 to 15.0), "Italic").let { (l, p) ->
+            ebene("name-wasser", "symbol", "water_name", null, p, l)
+        }
+        schrift(f.textLeise, zoomLinear(13 to 10.0, 18 to 14.0)).let { (l, p) ->
+            l.put("symbol-placement", "line").put("text-max-angle", 30)
+            ebene("name-strasse", "symbol", "transportation_name", null, p, l, minzoom = 13)
+        }
+        for ((klassen, groesse, schnitt) in ORTE) {
+            schrift(f.text, groesse, schnitt).let { (l, p) ->
+                ebene("name-ort-${klassen.first()}", "symbol", "place", klasse(*klassen), p, l)
+            }
+        }
+
         return JSONObject()
             .put("version", 8)
+            .put("glyphs", "asset://schrift/{fontstack}/{range}.pbf")
             .put("name", f.name)
             .put("sources", JSONObject().put("omt", quelle))
             .put("layers", ebenen)
@@ -161,6 +190,14 @@ object Stil {
         Triple("mittel", arrayOf("secondary", "tertiary"), listOf(10 to 0.8, 18 to 16.0)),
         Triple("haupt", arrayOf("primary", "trunk"), listOf(8 to 0.8, 18 to 20.0)),
         Triple("autobahn", arrayOf("motorway"), listOf(6 to 1.0, 18 to 22.0)),
+    )
+
+    /** Ortsklassen von klein nach groß, damit Städte zuletzt (oben) platziert werden. */
+    private val ORTE = listOf(
+        Triple(arrayOf("hamlet", "isolated_dwelling", "neighbourhood"), zoomLinear(13 to 11.0, 17 to 14.0), "Regular"),
+        Triple(arrayOf("village", "suburb", "quarter"), zoomLinear(10 to 11.0, 16 to 16.0), "Regular"),
+        Triple(arrayOf("town"), zoomLinear(8 to 12.0, 14 to 18.0), "Medium"),
+        Triple(arrayOf("city"), zoomLinear(6 to 13.0, 14 to 22.0), "Medium"),
     )
 
     private fun klasse(vararg klassen: String) =
