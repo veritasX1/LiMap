@@ -79,24 +79,27 @@ object Stil {
     /** ODbL (OpenStreetMap) und CC BY 4.0 (OpenMapTiles-Schema) verlangen eine sichtbare Nennung. */
     const val NAMENSNENNUNG = "© OpenMapTiles © OpenStreetMap"
 
-    /** „Fahren“: ruhiger Grund, Straßen kräftiger; vorläufig bis zu den iPhone-Farben (5ab45181). */
+    /**
+     * „Fahren“: ruhiger Grund, Autobahnen orange-rot, Hauptstraßen gelb wie Apple (Michelle: „Fahren gelb-rot“);
+     * vorläufig bis zu den iPhone-Farben (5ab45181).
+     */
     val FAHREN_HELL = HELL.copy(
         name = "Fahren hell", land = "#EFEDE8", wald = "#DCE6D3", gruen = "#DFE9D6", acker = "#ECEAE3",
         wohngebiet = "#E9E7E1", gewerbe = "#E7E4E2", gebaeude = "#E2DFD9", strassenRand = "#C9C5BC",
-        autobahn = "#F6C94E", autobahnRand = "#D9A830",
+        autobahn = "#F08A3C", autobahnRand = "#C9652A", hauptstrasse = "#F9D776",
     )
     val FAHREN_DUNKEL = DUNKEL.copy(
         name = "Fahren dunkel", land = "#242426", wald = "#283126", gruen = "#29332A",
-        hauptstrasse = "#6A6A70", strasse = "#55555B", autobahn = "#A3843F", autobahnRand = "#7A6331",
+        hauptstrasse = "#9C8441", strasse = "#55555B", autobahn = "#C2652E", autobahnRand = "#8E4A22",
     )
 
-    /** „ÖPNV“: Straßen zurückgenommen, Bahnlinien kräftig; Linienfarben folgen mit ee52f233. */
+    /** „ÖPNV“: Straßen zurückgenommen, Bahnlinien kräftig rot; bunte Linienfarben je Linie folgen mit ee52f233. */
     val OEPNV_HELL = HELL.copy(
         name = "ÖPNV hell", autobahn = "#E4E1DA", autobahnRand = "#D2CEC5", strassenRand = "#E2DED6",
-        bahn = "#5B5B66", bahnBreite = 2.0,
+        bahn = "#D9453D", bahnBreite = 2.2,
     )
     val OEPNV_DUNKEL = DUNKEL.copy(
-        name = "ÖPNV dunkel", autobahn = "#4A4A4F", autobahnRand = "#3D3D42", bahn = "#B4B4BE", bahnBreite = 2.0,
+        name = "ÖPNV dunkel", autobahn = "#4A4A4F", autobahnRand = "#3D3D42", bahn = "#FF6B5E", bahnBreite = 2.2,
     )
 
     /** Kamera und Kacheln auf die Testregion Schleswig-Holstein begrenzt (Olaf 26.10.). */

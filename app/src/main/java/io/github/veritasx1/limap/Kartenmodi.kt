@@ -134,7 +134,8 @@ fun KartenmodiBlatt(
             .padding(start = BLATT_RAND, end = BLATT_RAND, bottom = BLATT_UNTEN)
             .fillMaxWidth()
             .liBlattFlaeche()
-            .liGlasFlaeche(glas, RoundedCornerShape(BLATT_ECKE), LiGlas.GROSS, glasToenung(dunkel), dunkel, frost = GLAS_FROST)
+            // Kräftig getönt wie die Nennungskapsel, damit Namen darunter nicht scharf durchscheinen (Kleinhavighorst, 0.1.12)
+            .liGlasFlaeche(glas, RoundedCornerShape(BLATT_ECKE), LiGlas.GROSS, nennungToenung(dunkel), dunkel, frost = GLAS_FROST)
             // Tipps auf das Blatt nicht an die Karte darunter durchreichen
             .clickable(interactionSource = null, indication = null) {},
         horizontalAlignment = Alignment.CenterHorizontally,
