@@ -163,6 +163,8 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
     }
     var modiOffen by rememberSaveable { mutableStateOf(false) }
     val toenung = glasToenung(dunkel)
+    // Papier über der Karte (historische Stile), hängt an einem festen Kartenpunkt
+    val papier = remember { PapierLage(context) }
     // Breite, Länge, Zoom, Richtung, Neigung – übersteht Neuaufbau und Prozessende (355fc1f3)
     val kamera = rememberSaveable { sprung.value?.copyOf() ?: doubleArrayOf(54.3233, 10.1228, 11.0, 0.0, 0.0) }
     var zoom by remember { mutableStateOf(kamera[2]) }
@@ -177,7 +179,9 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
     BoxWithConstraints(Modifier.fillMaxSize()) {
         KartenAnsicht(
             kamera,
-            Modifier.fillMaxSize().liGlasQuelle(glas),
+            Modifier.fillMaxSize().liGlasQuelle(glas).papier(
+                papier, messen.value.overlay && modus.farben(systemDunkel).let { it.papier || it.papierUeber },
+            ),
         ) { karte = it }
 
         // Statusleiste auf Glas statt mitten in der Beschriftung (c40e0725): Leistenhöhe plus 6 dp
@@ -222,7 +226,7 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
         LaunchedEffect(karte, dunkel, modus, messen.value) {
             val k = karte ?: return@LaunchedEffect
             val farben = messen.value.anwenden(modus.farben(systemDunkel))
-            k.setStyle(Muster.mitBildern(Style.Builder().fromJson(Stil.json(farben, datei.absolutePath, messen.value.overlay)), farben, dichte.density)) { geladen ->
+            k.setStyle(Muster.mitBildern(Style.Builder().fromJson(Stil.json(farben, datei.absolutePath)), farben, dichte.density)) { geladen ->
                 stil = geladen
                 // War der Standort schon erlaubt, gleich anzeigen (ohne Kamera zu bewegen)
                 standortAktivieren(context, k, geladen)
@@ -235,6 +239,8 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
                 k?.let {
                     richtung = it.cameraPosition.bearing; neigung = it.cameraPosition.tilt; zoom = it.cameraPosition.zoom
                     mitte = it.cameraPosition.target // nur der Planzeiger liest das
+                    val anker = it.projection.toScreenLocation(PAPIER_ANKER)
+                    papier.x = anker.x; papier.y = anker.y; papier.drehung = -it.cameraPosition.bearing.toFloat()
                 }
             }
             k?.addOnCameraMoveListener(hoerer)
@@ -444,6 +450,9 @@ val GLAS_FROST = 0.dp
  * Tönung aller Glasflächen über der Karte: heller bzw. dunkler als „normal“ aus dem Glasvergleich (0x66FFFFFF /
  * 0x38000000), damit Namen darunter nur blass durchscheinen (c40e0725, Olaf 26.10.).
  */
+/** Fester Kartenpunkt, an dem das Papier „klebt“. */
+private val PAPIER_ANKER = LatLng(54.0, 10.0)
+
 /** Messschalter (nur zum Eingrenzen von Kosten, Standard: alles an). */
 data class Messschalter(val overlay: Boolean = true, val signaturen: Boolean = true, val schrift: Boolean = true) {
     fun anwenden(f: Farbsatz): Farbsatz = f.copy(
