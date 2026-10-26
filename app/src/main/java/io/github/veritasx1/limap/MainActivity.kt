@@ -77,6 +77,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         MapLibre.getInstance(this)
+        // Fest „offline“: MapLibre fragt dann nie den Netzstatus ab (ACCESS_NETWORK_STATE entfernt)
+        MapLibre.setConnected(false)
         setContent { LiMapOberflaeche() }
     }
 }

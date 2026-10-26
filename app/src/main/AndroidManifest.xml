@@ -4,6 +4,9 @@
 
     <!-- Karten nur aus dem App-Speicher: kein Kachelabruf, kein Netz (MapLibre bringt INTERNET mit) -->
     <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <!-- Ohne Netz braucht LiMap auch keinen Netzstatus; MapLibre.setConnected(false) verhindert die Abfrage -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" tools:node="remove" />
 
     <application
         android:label="@string/app_name"
