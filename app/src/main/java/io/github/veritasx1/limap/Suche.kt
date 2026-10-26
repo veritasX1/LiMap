@@ -26,6 +26,8 @@ import kotlin.math.hypot
 
 /** Ein Suchtreffer aus dem Offline-Index (3f4fa0a6). */
 data class Treffer(
+    /** Zeilennummer im Index, eindeutig – Schlüssel der Trefferliste (b17a1852). */
+    val id: Long,
     val art: String, val name: String, val zusatz: String, val ort: String,
     val lat: Double, val lon: Double, val rang: Int,
     /** Ausgewählte OSM-Tags für die Ortskarte (opening_hours, phone, website, wheelchair, addr:* …). */
@@ -144,13 +146,14 @@ class Suche(context: Context) {
         val detailSpalte = if (detailsVorhanden(d)) "t.details" else "NULL"
         val liste = ArrayList<Treffer>()
         d.rawQuery(
-            "SELECT t.art, t.name, t.zusatz, t.ort, t.lat, t.lon, t.rang, $detailSpalte FROM $tabelle s JOIN treffer t ON t.id = s.docid " +
+            "SELECT t.art, t.name, t.zusatz, t.ort, t.lat, t.lon, t.rang, $detailSpalte, t.id FROM $tabelle s JOIN treffer t ON t.id = s.docid " +
                 // docid ist nach Rang absteigend vergeben (datenbank.py): die ersten Zeilen sind die wichtigsten,
                 // ohne ORDER BY hört SQLite nach LIMIT auf statt alle Treffer zu sortieren
                 "WHERE $tabelle MATCH ? LIMIT 200",
             arrayOf(ausdruck), abbruch,
         ).use { c ->
             while (c.moveToNext()) liste += Treffer(
+                c.getLong(8),
                 c.getString(0), c.getString(1), c.getString(2) ?: "", c.getString(3) ?: "",
                 c.getDouble(4), c.getDouble(5), c.getInt(6),
                 c.getString(7)?.split('\u001F')?.mapNotNull { kv ->
@@ -164,7 +167,8 @@ class Suche(context: Context) {
         return liste.sortedWith(
             compareByDescending<Treffer> { it.rang + if (it.name.lowercase().startsWith(woerter[0])) 5 else 0 }
                 .thenBy { t -> nahe?.let { abstandKm(it.first, it.second, t.lat, t.lon) } ?: 0.0 }
-        ).take(anzahl)
+        // Doppelte Zeilen älterer Suchdateien nur einmal zeigen
+        ).distinctBy { listOf(it.art, it.name, Math.round(it.lat * 1e5), Math.round(it.lon * 1e5)) }.take(anzahl)
     }
 
     private var detailsSpalte: Boolean? = null

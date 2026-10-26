@@ -50,6 +50,26 @@ def main(ein, aus):
                         bester, beste_d = name, d
         return bester
 
+    # Dubletten (gleiche Art, Name, Lage auf ≈ 1 m) und Haltestellen-Paare (Mast + Bahnsteig, ≤ 60 m) zusammenfassen
+    # – b17a1852: doppelter „Holstentorplatz“ brachte die Trefferliste zum Absturz
+    gesehen = {}
+    einzeln = []
+    for z in zeilen:
+        schluessel = (z[0], z[1], round(z[3], 5), round(z[4], 5))
+        if schluessel in gesehen:
+            continue
+        gesehen[schluessel] = True
+        einzeln.append(z)
+    halte = defaultdict(list)
+    zeilen = []
+    for z in einzeln:
+        if z[0] == "poi" and z[2].split("|")[0] in ("public_transport=platform", "public_transport=stop_position",
+                                                     "highway=bus_stop", "public_transport=station"):
+            if any(abstand_km(z[3], z[4], h[3], h[4]) < 0.06 for h in halte[z[1]]):
+                continue
+            halte[z[1]].append(z)
+        zeilen.append(z)
+
     # Straßenstücke zusammenfassen
     strassen = defaultdict(list)
     rest = []

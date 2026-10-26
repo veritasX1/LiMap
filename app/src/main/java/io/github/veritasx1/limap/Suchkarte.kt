@@ -398,7 +398,7 @@ fun Suchkarte(
                 )
             }
             LazyColumn(Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp)) {
-                items(treffer, key = { "${it.art}|${it.name}|${it.lat}|${it.lon}" }) { t ->
+                items(treffer, key = { it.id }) { t ->
                     val ort = nahe()
                     Row(
                         Modifier
