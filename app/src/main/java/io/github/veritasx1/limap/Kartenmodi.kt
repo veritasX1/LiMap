@@ -141,7 +141,7 @@ object Kartenmodi {
             Kartenmodus("mgrs", "MGRS-Gitter", Stil.HELL, Stil.DUNKEL, gitter = true),
             Kartenmodus("mtk50", "MTK 50", Stil.MTK50, Stil.MTK50, gitter = true, nordDiagramm = true),
         )),
-        Kategorie("Seekarte", listOf(folgt("int1", "INT 1"))),
+        Kategorie("Seekarte", listOf(Kartenmodus("int1", "BSH (INT 1)", Stil.SEEKARTE_BSH, Stil.SEEKARTE_BSH))),
         Kategorie("Nachladen", listOf(folgt("nc", "Eigene Quellen"))),
     )
 
@@ -329,7 +329,7 @@ private fun Vorschauen(kartenDatei: String, kamera: CameraPosition, dunkel: Bool
             MapSnapshotter(
                 context,
                 MapSnapshotter.Options(KACHEL.value.toInt(), KACHEL.value.toInt())
-                    .withStyleJson(Stil.json(farben, kartenDatei))
+                    .withStyleJson(Stil.json(farben, kartenDatei, zusatzDatei(kartenDatei)))
                     .withCameraPosition(flach)
                     .withPixelRatio(dichte)
                     .apply { showLogo = false; showAttribution = false },

@@ -93,6 +93,17 @@ data class Farbsatz(
     val ackerStreifen: Boolean = false,
     /** Stadtteilnamen in gesperrten Versalien (Reiseführer), mit [gesperrt] auch Gewässer (Biedermeier). */
     val gesperrteStadtteile: Boolean = false,
+    /** Tiefenzonen ab 0/2/5/10/20/30/50 m (Farben je Zone, aus sh-zusatz.pmtiles); null = keine. */
+    val tiefenFarben: List<String>? = null,
+    /** Tiefenlinien und Lotungen (Farbe), Seezeichen zeichnen, „nicht zur Navigation“ zeigen. */
+    val tiefenLinie: String? = null,
+    val lotung: String? = null,
+    val seezeichen: Boolean = false,
+    val nichtZurNavigation: Boolean = false,
+    /** Uferstaffel: Tiefenlinien 0/2/5/10 m in Uferfarbe, nach außen blasser (historische Stile, Olaf 26.10.). */
+    val uferstaffel: Boolean = false,
+    /** Öffentliche Gebäude (Kirche, Rathaus, Schloss) eigens färben, z. B. rot im Reiseführer; null = wie alle Gebäude. */
+    val oeffentlich: String? = null,
     /** Rumbenlinien einer Windrose wie auf Portolanen (32 Striche, Haupt-/Halb-/Viertelwinde schwarz/rot/grün). */
     val rumben: Boolean = false,
 )
@@ -122,6 +133,12 @@ object Stil {
 
     /** ODbL (OpenStreetMap) und CC BY 4.0 (OpenMapTiles-Schema) verlangen eine sichtbare Nennung. */
     const val NAMENSNENNUNG = "© OpenMapTiles © OpenStreetMap"
+
+    /** Namensnennung je Stil: Tiefen nennen BSH und EMODnet; Seekarten tragen „nicht zur Navigation“ (69d8fe79). */
+    fun nennung(f: Farbsatz, zusatz: Boolean): String {
+        if (!zusatz || (f.tiefenFarben == null && !f.uferstaffel)) return NAMENSNENNUNG
+        return "$NAMENSNENNUNG · Tiefen © BSH, EMODnet" + if (f.nichtZurNavigation) " · nicht zur Navigation" else ""
+    }
 
     /**
      * „Fahren“: ruhiger Grund, Autobahnen orange-rot, Hauptstraßen gelb wie Apple (Michelle: „Fahren gelb-rot“);
@@ -212,7 +229,7 @@ object Stil {
 
     /** Portolan (14.–16. Jh.): Pergament, nur Küsten und Namen, rot und schwarz. */
     val PORTOLAN = HELL.copy(
-        name = "Portolan", route = "#1F5FBF", land = "#E9D6A8", wasser = "#EFE1BC", wald = "#E9D6A8", gruen = "#E9D6A8", acker = "#E9D6A8",
+        name = "Portolan", uferstaffel = true, route = "#1F5FBF", land = "#E9D6A8", wasser = "#EFE1BC", wald = "#E9D6A8", gruen = "#E9D6A8", acker = "#E9D6A8",
         sand = "#E9D6A8", grenze = "#9A2A1E", text = "#8E1B12", textLeise = "#5A3A1A", textHalo = "#EFE1BC", wasserText = "#3B2A18",
         papier = true, uferLinie = "#4A2E14", nurKueste = true, schriftOrt = FELL_KURSIV, schriftStadt = FELL_KURSIV, schriftKursiv = FELL_KURSIV,
         rumben = true,
@@ -220,7 +237,7 @@ object Stil {
 
     /** Kupferstich (17./18. Jh.): einfarbig, Wasser waagerecht schraffiert, Wald gepunktet. */
     val KUPFERSTICH = HELL.copy(
-        name = "Kupferstich", route = "#C0392B", land = "#F2ECDD", wasser = "#F2ECDD", wald = "#ECE5D2", gruen = "#F2ECDD", acker = "#F2ECDD",
+        name = "Kupferstich", uferstaffel = true, route = "#C0392B", land = "#F2ECDD", wasser = "#F2ECDD", wald = "#ECE5D2", gruen = "#F2ECDD", acker = "#F2ECDD",
         sand = "#EEE6D0", wohngebiet = "#E7DFCB", gewerbe = "#E7DFCB", gebaeude = "#5A524A", gebaeudeRand = "#2F2A26",
         autobahn = "#F2ECDD", autobahnRand = "#2F2A26", hauptstrasse = "#F2ECDD", strasse = "#F2ECDD", strassenRand = "#2F2A26",
         weg = "#2F2A26", bahn = "#2F2A26", grenze = "#2F2A26", text = "#1E1A17", textLeise = "#3A332C", textHalo = "#F2ECDD",
@@ -230,7 +247,7 @@ object Stil {
 
     /** Mercator-Atlas (16. Jh.): handkoloriert, Grenzen als Farbbänder. */
     val MERCATOR = HELL.copy(
-        name = "Mercator", route = "#1F5FBF", grenzBand = true, land = "#F0E3BE", wasser = "#CFDFCF", wald = "#B9CF8A", gruen = "#E6E2AE", acker = "#F0E3BE",
+        name = "Mercator", uferstaffel = true, route = "#1F5FBF", grenzBand = true, land = "#F0E3BE", wasser = "#CFDFCF", wald = "#B9CF8A", gruen = "#E6E2AE", acker = "#F0E3BE",
         wohngebiet = "#E6CFA8", gewerbe = "#E6CFA8", gebaeude = "#B39672", gebaeudeRand = "#6B5034",
         autobahn = "#E6CFA8", autobahnRand = "#6B5034", hauptstrasse = "#F0E3BE", strasse = "#F0E3BE", strassenRand = "#8A6C4A",
         weg = "#8A6C4A", bahn = "#6B5034", grenze = "#B5527A", text = "#2B2118", textLeise = "#4A3A28", textHalo = "#F0E3BE",
@@ -240,7 +257,7 @@ object Stil {
 
     /** Preußische Generalstabskarte (19. Jh.): schwarzer Stich, Fraktur. */
     val GENERALSTAB = HELL.copy(
-        name = "Generalstab", route = "#D32F2F", land = "#F7F3EA", wasser = "#F7F3EA", wald = "#F7F3EA", gruen = "#F7F3EA", acker = "#F7F3EA", wieseMuster = true,
+        name = "Generalstab", uferstaffel = true, route = "#D32F2F", land = "#F7F3EA", wasser = "#F7F3EA", wald = "#F7F3EA", gruen = "#F7F3EA", acker = "#F7F3EA", wieseMuster = true,
         sand = "#F2EDE0", wohngebiet = "#EDE7DA", gewerbe = "#EDE7DA", gebaeude = "#1B1B1B", gebaeudeRand = "#1B1B1B",
         autobahn = "#F7F3EA", autobahnRand = "#1B1B1B", hauptstrasse = "#F7F3EA", strasse = "#F7F3EA", strassenRand = "#1B1B1B",
         weg = "#1B1B1B", bahn = "#1B1B1B", grenze = "#1B1B1B", text = "#111111", textLeise = "#222222", textHalo = "#F7F3EA",
@@ -250,7 +267,7 @@ object Stil {
 
     /** Messtischblatt (TK25 um 1900): schwarze Zeichnung, Gewässer blau, Wald mit Baumsignatur. */
     val MESSTISCHBLATT = HELL.copy(
-        name = "Messtischblatt", route = "#D32F2F", land = "#FBF7EC", wasser = "#DCE9F2", wald = "#FBF7EC", gruen = "#FBF7EC", acker = "#FBF7EC", wieseMuster = true,
+        name = "Messtischblatt", uferstaffel = true, route = "#D32F2F", land = "#FBF7EC", wasser = "#DCE9F2", wald = "#FBF7EC", gruen = "#FBF7EC", acker = "#FBF7EC", wieseMuster = true,
         sand = "#F6EFDC", wohngebiet = "#F1EBDD", gewerbe = "#F1EBDD", gebaeude = "#3A3A3A", gebaeudeRand = "#111111",
         autobahn = "#FBF7EC", autobahnRand = "#111111", hauptstrasse = "#FBF7EC", strasse = "#FBF7EC", strassenRand = "#111111",
         weg = "#111111", bahn = "#111111", grenze = "#111111", text = "#111111", textLeise = "#222222", textHalo = "#FBF7EC",
@@ -287,7 +304,7 @@ object Stil {
 
     /** Karte des Deutschen Reiches 1:100 000 (Reichsamt für Landesaufnahme, um 1930): Wald grün, Gewässer blau, Straßen braun/rot. */
     val REICHSAMT = HELL.copy(
-        name = "Reichsamt", route = "#7B1FA2", land = "#FAF6EA", wasser = "#BFDCEE", wald = "#B3D392", gruen = "#FAF6EA", acker = "#FAF6EA", wieseMuster = true,
+        name = "Reichsamt", uferstaffel = true, route = "#7B1FA2", land = "#FAF6EA", wasser = "#BFDCEE", wald = "#B3D392", gruen = "#FAF6EA", acker = "#FAF6EA", wieseMuster = true,
         sand = "#F2E8C8", wohngebiet = "#F0E2D6", gewerbe = "#EADCD2", gebaeude = "#4A3A32", gebaeudeRand = "#2A1E18",
         autobahn = "#C0392B", autobahnRand = "#3A2A20", hauptstrasse = "#D9A35A", strasse = "#FAF6EA", strassenRand = "#3A2A20",
         weg = "#3A2A20", bahn = "#111111", grenze = "#7A3E9D", text = "#111111", textLeise = "#2A2A2A", textHalo = "#FAF6EA",
@@ -301,7 +318,7 @@ object Stil {
      * Öffentliche Gebäude rot geht mit dem Kachelschema nicht (Gebäude ohne Art) – offen.
      */
     val REISEFUEHRER = HELL.copy(
-        name = "Reiseführer 1900", route = "#1F5FBF", land = "#F2ECC6", wasser = "#B5D0E3", wald = "#C9D9A8", gruen = "#F2ECC6",
+        name = "Reiseführer 1900", route = "#1F5FBF", oeffentlich = "#C8302A", uferstaffel = true, land = "#F2ECC6", wasser = "#B5D0E3", wald = "#C9D9A8", gruen = "#F2ECC6",
         park = "#D2DDB0", acker = "#F2ECC6", sand = "#EFE5BE", wohngebiet = "#E9A28A", gewerbe = "#E39B86",
         gebaeude = "#DD8B74", gebaeudeRand = "#B4573F",
         autobahn = "#F2ECC6", autobahnRand = "#4A3A30", hauptstrasse = "#F2ECC6", strasse = "#F2ECC6", strassenRand = "#4A3A30",
@@ -317,7 +334,7 @@ object Stil {
      * Uferschraffur, Äcker in Ockerstreifen, weit gesperrte Namen. Rote Kirchen brauchen die Zusatzschicht.
      */
     val BIEDERMEIER = HELL.copy(
-        name = "Biedermeier 1830", route = "#1F5FBF", land = "#E6D7AC", wasser = "#A9B3B6", wald = "#6E7A3A", gruen = "#C9C48A",
+        name = "Biedermeier 1830", uferstaffel = true, oeffentlich = "#C24A3A", route = "#1F5FBF", land = "#E6D7AC", wasser = "#A9B3B6", wald = "#6E7A3A", gruen = "#C9C48A",
         park = "#7E8A48", acker = "#D9C38A", sand = "#E3D3A2", wohngebiet = "#EAD0C0", gewerbe = "#E6CABA",
         gebaeude = "#E2B4A8", gebaeudeRand = "#8A5A4C",
         autobahn = "#E6D7AC", autobahnRand = "#3A2E26", hauptstrasse = "#E6D7AC", strasse = "#E6D7AC", strassenRand = "#3A2E26",
@@ -328,6 +345,22 @@ object Stil {
         schriftOrt = FELL, schriftStadt = FELL, schriftKursiv = FELL,
     )
 
+    /**
+     * Seekarte in BSH-Optik nach INT 1 (69d8fe79): Land gelblich, Tiefen in Blaustufen nach S-52-Tagfarben (DEPVS,
+     * DEPMS, DEPMD, DEPDW aus OpenCPN chartsymbols.xml, laut Michelles Recherche), Watt grün (DEPIT), Küste CSTLN,
+     * Tiefenlinien und Lotungen, Seezeichen vereinfacht. Ohne Hoheitszeichen, Kartennummern, Amtsvermerke; „nicht zur
+     * Navigation“ sichtbar.
+     */
+    val SEEKARTE_BSH = HELL.copy(
+        name = "Seekarte (BSH-Art)", route = "#C8007F", land = "#F5E8B0", wasser = "#D4EAEE", wald = "#E8DCA0", gruen = "#83B295",
+        acker = "#F5E8B0", sand = "#EFDDA0", wohngebiet = "#EAD7A0", gewerbe = "#E5D29A", gebaeude = "#C9B47A", gebaeudeRand = "#8A7A50",
+        autobahn = "#C9B47A", autobahnRand = "#6A5A3A", hauptstrasse = "#F5E8B0", strasse = "#F5E8B0", strassenRand = "#8A7A50",
+        weg = "#8A7A50", bahn = "#3A3A3A", grenze = "#7A3E9D", text = "#1A1A1A", textLeise = "#3A3A3A", textHalo = "#F5E8B0",
+        wasserText = "#1D4F86", uferLinie = "#525A5C",
+        tiefenFarben = listOf("#73B6EF", "#98C5F2", "#BAD5E1", "#D4EAEE", "#E4F2F4", "#EEF7F8", "#F6FBFC"),
+        tiefenLinie = "#6A8A9A", lotung = "#3A4A55", seezeichen = true, nichtZurNavigation = true,
+    )
+
     /** Kamera und Kacheln auf die Testregion Schleswig-Holstein begrenzt (Olaf 26.10.). */
     const val SUED = 53.35
     const val NORD = 55.10
@@ -335,13 +368,24 @@ object Stil {
     const val OST = 11.35
 
     /** Stil-JSON für Kacheln im OpenMapTiles-Schema (Planetiler) aus [pmtiles] (Dateipfad). */
-    fun json(f: Farbsatz, pmtiles: String): String {
+    /** [zusatz] = Pfad zu sh-zusatz.pmtiles (Seezeichen, Tiefen, Routen …), null wenn nicht vorhanden. */
+    fun json(f: Farbsatz, pmtiles: String, zusatz: String? = null): String {
         val quelle = JSONObject()
             .put("type", "vector")
             .put("url", "pmtiles://file://$pmtiles")
             .put("attribution", NAMENSNENNUNG)
         val ebenen = JSONArray()
         val quellen = JSONObject().put("omt", quelle)
+        if (zusatz != null) quellen.put("zusatz", JSONObject().put("type", "vector").put("url", "pmtiles://file://$zusatz")
+            .put("attribution", "Tiefen: BSH (DL-DE-BY-2.0, Daten geändert), EMODnet (CC BY 4.0)"))
+        fun zusatzEbene(id: String, typ: String, schicht: String, paint: JSONObject, layout: JSONObject? = null, minzoom: Int? = null, filter: Any? = null) {
+            if (zusatz == null) return
+            val e = JSONObject().put("id", id).put("type", typ).put("source", "zusatz").put("source-layer", schicht).put("paint", paint)
+            if (layout != null) e.put("layout", layout)
+            if (minzoom != null) e.put("minzoom", minzoom)
+            if (filter != null) e.put("filter", filter)
+            ebenen.put(e)
+        }
         fun ebene(id: String, typ: String, schicht: String?, filter: Any?, paint: JSONObject, layout: JSONObject? = null, minzoom: Int? = null) {
             val e = JSONObject().put("id", id).put("type", typ).put("paint", paint)
             if (schicht != null) e.put("source", "omt").put("source-layer", schicht)
@@ -373,6 +417,23 @@ object Stil {
             .apply { if (Muster.parkMuster(f)) put("fill-pattern", Muster.PARK) })
         ebene("wasser", "fill", "water", null, JSONObject().put("fill-color", f.wasser)
             .apply { if (f.wasserSchraffur) put("fill-pattern", Muster.SCHRAFFUR) })
+        // Tiefenzonen über dem Wasser, von flach nach tief (Seekarte)
+        f.tiefenFarben?.let { farben ->
+            val ab = listOf(0, 2, 5, 10, 20, 30, 50)
+            val match = JSONArray().put("match").put(JSONArray().put("get").put("ab"))
+            ab.forEachIndexed { i, t -> match.put(t).put(farben[minOf(i, farben.size - 1)]) }
+            match.put(farben.last())
+            zusatzEbene("tiefenzonen", "fill", "tiefenzonen", JSONObject().put("fill-color", match).put("fill-antialias", false))
+        }
+        f.tiefenLinie?.let {
+            zusatzEbene("tiefenlinien", "line", "tiefenlinien", JSONObject().put("line-color", it)
+                .put("line-width", JSONArray("""["match", ["get", "tiefe"], [2, 5, 10, 20], 0.9, 0.5]""")), minzoom = 9)
+        }
+        // Uferstaffel: echte Tiefenlinien 0/2/5/10 m statt Versatz, nach außen blasser (gestochene Küste)
+        if (f.uferstaffel && f.uferLinie != null) zusatzEbene("uferstaffel", "line", "tiefenlinien", JSONObject()
+            .put("line-color", f.uferLinie)
+            .put("line-opacity", JSONArray("""["match", ["get", "tiefe"], 0, 0.9, 2, 0.55, 5, 0.35, 10, 0.2, 0]"""))
+            .put("line-width", JSONArray("""["match", ["get", "tiefe"], 0, 1.4, 0.7]""")), filter = JSONArray("""["<=", ["get", "tiefe"], 10]"""))
         f.uferLinie?.let {
             ebene("ufer", "line", "water", null, JSONObject().put("line-color", it).put("line-width", zoomLinear(6 to 0.8, 14 to 1.6)))
         }
@@ -384,8 +445,34 @@ object Stil {
             .put("fill-color", f.gebaeude)
             .put("fill-outline-color", f.gebaeudeRand), minzoom = 14)
 
+        f.oeffentlich?.let {
+            zusatzEbene("oeffentlich", "fill", "oeffentlich", JSONObject().put("fill-color", it).put("fill-outline-color", f.gebaeudeRand), minzoom = 13)
+        }
+
         // Straßen: erst alle Ränder, dann alle Füllungen, damit Kreuzungen ohne Naht bleiben
         if (!f.nurKueste) strassen(f, ::ebene)
+
+        // Seezeichen (vereinfacht nach INT 1): Tonnen und Baken als Kreis in ihrer Farbe, Feuer magenta; Name ab z13
+        if (f.seezeichen) {
+            val farbe = JSONArray("""["match", ["slice", ["coalesce", ["get", "buoy_lateral:colour"], ["get", "beacon_lateral:colour"],
+                ["get", "buoy_cardinal:colour"], ["get", "beacon_cardinal:colour"], ["get", "buoy_safe_water:colour"],
+                ["get", "buoy_special_purpose:colour"], ["get", "buoy_isolated_danger:colour"], ""], 0, 3],
+                "red", "#D3202A", "gre", "#2E8B3E", "yel", "#E8C21A", "bla", "#1A1A1A", "whi", "#FFFFFF", "#7A3E9D"]""")
+            val feuer = JSONArray("""["any", ["==", ["slice", ["get", "typ"], 0, 5], "light"], ["has", "light:character"]]""")
+            zusatzEbene("feuer", "circle", "seezeichen", JSONObject().put("circle-color", "#C8007F").put("circle-opacity", 0.55)
+                .put("circle-radius", zoomLinear(8 to 3.0, 14 to 9.0)), minzoom = 8, filter = feuer)
+            zusatzEbene("seezeichen", "circle", "seezeichen", JSONObject().put("circle-color", farbe)
+                .put("circle-stroke-color", "#1A1A1A").put("circle-stroke-width", 0.8)
+                .put("circle-radius", zoomLinear(10 to 2.0, 15 to 5.0)), minzoom = 10, filter = JSONArray().put("!").put(feuer))
+            zusatzEbene("seezeichen-name", "symbol", "seezeichen", JSONObject().put("text-color", f.text).put("text-halo-color", f.textHalo).put("text-halo-width", 1.2),
+                JSONObject().put("text-field", JSONArray().put("get").put("name")).put("text-font", JSONArray().put("Noto Sans Italic"))
+                    .put("text-size", 10).put("text-offset", JSONArray("[0, 1.1]")).put("text-anchor", "top"), minzoom = 13)
+        }
+        f.lotung?.let {
+            zusatzEbene("lotungen", "symbol", "lotungen", JSONObject().put("text-color", it),
+                JSONObject().put("text-field", JSONArray("""["number-format", ["get", "tiefe"], {"max-fraction-digits": 0}]"""))
+                    .put("text-font", JSONArray().put("Noto Sans Italic")).put("text-size", 10), minzoom = 11)
+        }
 
         ebene("grenze", "line", "boundary", JSONArray("""["<=", ["get", "admin_level"], 4]"""), JSONObject()
             .put("line-color", f.grenze)

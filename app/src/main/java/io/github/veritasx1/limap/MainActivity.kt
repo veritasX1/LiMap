@@ -134,6 +134,9 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** Zusatzkacheln (Seezeichen, Tiefen, Routen …) neben sh.pmtiles, falls vorhanden. */
+fun zusatzDatei(karte: String): String? = File(File(karte).parentFile, "sh-zusatz.pmtiles").takeIf { it.isFile }?.absolutePath
+
 /** Kartendaten liegen nur im App-Speicher; Michelle legt sie per adb ab, später lädt LiMap sie vom Pi. */
 fun kartenDatei(context: android.content.Context) = File(context.getExternalFilesDir(null), "karten/sh.pmtiles")
 
@@ -143,6 +146,7 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
     val systemDunkel = isSystemInDarkTheme()
     val datei = remember { kartenDatei(context) }
     val vorhanden = remember { datei.isFile }
+    val zusatz = remember { zusatzDatei(datei.absolutePath) }
     var karte by remember { mutableStateOf<MapLibreMap?>(null) }
     var stil by remember { mutableStateOf<Style?>(null) }
     var richtung by remember { mutableStateOf(0.0) }
@@ -226,7 +230,7 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
         LaunchedEffect(karte, dunkel, modus, messen.value) {
             val k = karte ?: return@LaunchedEffect
             val farben = messen.value.anwenden(modus.farben(systemDunkel))
-            k.setStyle(Muster.mitBildern(Style.Builder().fromJson(Stil.json(farben, datei.absolutePath)), farben, dichte.density)) { geladen ->
+            k.setStyle(Muster.mitBildern(Style.Builder().fromJson(Stil.json(farben, datei.absolutePath, zusatz)), farben, dichte.density)) { geladen ->
                 stil = geladen
                 // War der Standort schon erlaubt, gleich anzeigen (ohne Kamera zu bewegen)
                 standortAktivieren(context, k, geladen)
@@ -330,7 +334,7 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
         // Nur sichtbar, solange über der Suchkarte Platz ist; in „groß“ stand sie sonst in der Statusleiste
         val nennungFrei = quer || (suche.stufe != Stufe.GROSS && suche.oberkante + 40.dp < maxHeight - unten - oben)
         if (nennungFrei) BasicText(
-            Stil.NAMENSNENNUNG,
+            Stil.nennung(modus.farben(systemDunkel), zusatz != null),
             Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
