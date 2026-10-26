@@ -237,11 +237,18 @@ private fun KartenAnsicht(kamera: DoubleArray, modifier: Modifier, bereit: (MapL
     AndroidView({ ansicht }, modifier)
 }
 
-/** Tönung aller Glasflächen über der Karte, „normal“ aus dem Glasvergleich (hell 0x66FFFFFF, dunkel 0x38000000). */
-/** Ganz leichter Frost auf allen Glasflächen, damit sie sich von der Karte abheben (Olaf 26.10., c40e0725; „eine idee abschwächen“: 3 → 2 dp). */
-val GLAS_FROST = 2.dp
+/**
+ * Kein Frost: kostete auf dem g84 11 % Ruckler (0.1.6/0.1.7). Olaf 26.10.: „einfach nur wie gewohnt scharf lassen
+ * … dafür die flächen etwas aufhellen“ – die Tönung ([glasToenung]) übernimmt das Abheben. LiMaterial kann Frost
+ * weiter (Parameter frost), falls ein günstigerer Weg kommt.
+ */
+val GLAS_FROST = 0.dp
 
-fun glasToenung(dunkel: Boolean): Int = if (dunkel) 0x38000000 else 0x66FFFFFF
+/**
+ * Tönung aller Glasflächen über der Karte: heller bzw. dunkler als „normal“ aus dem Glasvergleich (0x66FFFFFF /
+ * 0x38000000), damit Namen darunter nur blass durchscheinen (c40e0725, Olaf 26.10.).
+ */
+fun glasToenung(dunkel: Boolean): Int = if (dunkel) 0x5C000000 else 0x8CFFFFFF.toInt()
 
 /** Glasstreifen hinter der Statusleiste, Höhe der Leiste plus 6 dp, unten ohne Rundung (Fläche bis zum Rand). */
 @Composable
