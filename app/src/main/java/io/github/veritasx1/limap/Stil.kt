@@ -81,6 +81,16 @@ data class Farbsatz(
     /** Parks eigene Farbe (sonst wie [gruen]); Grünland mit Strichbüschel-Signatur (Muster.WIESE). */
     val park: String? = null,
     val wieseMuster: Boolean = false,
+    /** Park mit Baumschlag (Kringel wie Wald), Reiseführer-Stadtplan. */
+    val parkBaumschlag: Boolean = false,
+    /** Grenzkolorit: breites, lasiertes Farbband an Kreis- und Landesgrenzen (Mercator). */
+    val grenzBand: Boolean = false,
+    /** Planquadrate (feines Netz zum Auffinden, Reiseführer-Pläne). */
+    val planquadrate: Boolean = false,
+    /** Nur die durchsichtige Papierstruktur über allem, ohne fleckige Flächen (Offsetdruck: TK25, Schulatlas, Autokarte). */
+    val papierUeber: Boolean = false,
+    /** Stadtteilnamen in gesperrten Versalien (Reiseführer). */
+    val gesperrteStadtteile: Boolean = false,
     /** Rumbenlinien einer Windrose wie auf Portolanen (32 Striche, Haupt-/Halb-/Viertelwinde schwarz/rot/grün). */
     val rumben: Boolean = false,
 )
@@ -217,7 +227,7 @@ object Stil {
 
     /** Mercator-Atlas (16. Jh.): handkoloriert, Grenzen als Farbbänder. */
     val MERCATOR = HELL.copy(
-        name = "Mercator", route = "#1F5FBF", land = "#F0E3BE", wasser = "#CFDFCF", wald = "#B9CF8A", gruen = "#E6E2AE", acker = "#F0E3BE",
+        name = "Mercator", route = "#1F5FBF", grenzBand = true, land = "#F0E3BE", wasser = "#CFDFCF", wald = "#B9CF8A", gruen = "#E6E2AE", acker = "#F0E3BE",
         wohngebiet = "#E6CFA8", gewerbe = "#E6CFA8", gebaeude = "#B39672", gebaeudeRand = "#6B5034",
         autobahn = "#E6CFA8", autobahnRand = "#6B5034", hauptstrasse = "#F0E3BE", strasse = "#F0E3BE", strassenRand = "#8A6C4A",
         weg = "#8A6C4A", bahn = "#6B5034", grenze = "#B5527A", text = "#2B2118", textLeise = "#4A3A28", textHalo = "#F0E3BE",
@@ -251,7 +261,7 @@ object Stil {
         sand = "#F4EBC9", wohngebiet = "#F4E0D8", gewerbe = "#EAD7D6", gebaeude = "#A5523C", gebaeudeRand = "#6E2E1F",
         autobahn = "#D9232A", autobahnRand = "#000000", hauptstrasse = "#F7C948", strasse = "#FFFFFF", strassenRand = "#333333",
         weg = "#333333", bahn = "#000000", grenze = "#7A3E9D", text = "#111111", textLeise = "#222222", textHalo = "#FFFFFF",
-        wasserText = "#1D5FA8", uferLinie = "#2B78C2",
+        wasserText = "#1D5FA8", uferLinie = "#2B78C2", papierUeber = true,
     )
 
     /** Schulatlas: physische Farben, Orte rot, kräftig. */
@@ -260,7 +270,7 @@ object Stil {
         sand = "#E9DCA5", wohngebiet = "#E07C6B", gewerbe = "#D9897A", gebaeude = "#B85A4B", gebaeudeRand = "#7E3A30",
         autobahn = "#C0392B", autobahnRand = "#7E2219", hauptstrasse = "#E67E22", strasse = "#FFFFFF", strassenRand = "#7A7A7A",
         weg = "#7A7A7A", bahn = "#333333", grenze = "#7A3E9D", text = "#1A1A1A", textLeise = "#333333", textHalo = "#FFFFFF",
-        wasserText = "#1D4F86", uferLinie = "#3A7FBF",
+        wasserText = "#1D4F86", uferLinie = "#3A7FBF", papierUeber = true,
     )
 
     /** Autokarte (60er/70er): Autobahn blau, Bundesstraßen rot, Landstraßen gelb. */
@@ -269,7 +279,7 @@ object Stil {
         wohngebiet = "#F6E7D2", gewerbe = "#EFDDD0", gebaeude = "#E4D2BE", gebaeudeRand = "#C7B29A",
         autobahn = "#2A62B8", autobahnRand = "#123E7A", hauptstrasse = "#E2332B", strasse = "#F6D23B", strassenRand = "#6B5A20",
         weg = "#9A8A6A", bahn = "#444444", grenze = "#7A3E9D", text = "#222222", textLeise = "#333333", textHalo = "#FFFFFF",
-        wasserText = "#1D5FA8",
+        wasserText = "#1D5FA8", papierUeber = true,
     )
 
     /** Karte des Deutschen Reiches 1:100 000 (Reichsamt für Landesaufnahme, um 1930): Wald grün, Gewässer blau, Straßen braun/rot. */
@@ -281,13 +291,21 @@ object Stil {
         wasserText = "#1F5E99", papier = true, uferLinie = "#2E6DA4", schriftOrt = GARAMOND, schriftStadt = FRAKTUR, schriftKursiv = GARAMOND,
     )
 
-    /** Reiseführer-Stadtplan um 1900 (Baedeker-Art): Pastell, Häuserblöcke rosa, Parks grün, Antiqua. */
+    /**
+     * Reiseführer-Stadtplan um 1900 nach Olafs Vorbild (Bremen um 1900, ~/Team/Referenz/historische-karten):
+     * gelbliches Papier, kräftig lachsrote Blöcke mit dunklerem Rand, Wasser hellblau mit Wellenschraffur,
+     * Straßen papierfarben mit dunklem Doppelrand, Park mit Baumschlag, gesperrte Stadtteilnamen, Planquadrate.
+     * Öffentliche Gebäude rot geht mit dem Kachelschema nicht (Gebäude ohne Art) – offen.
+     */
     val REISEFUEHRER = HELL.copy(
-        name = "Reiseführer 1900", route = "#1F5FBF", land = "#FBF5E6", wasser = "#B9D9EE", wald = "#A9CF8C", gruen = "#FBF5E6", park = "#9CCB7E", acker = "#FBF5E6",
-        sand = "#F2E8C8", wohngebiet = "#F3D7CF", gewerbe = "#EFD3CB", gebaeude = "#E3A9A0", gebaeudeRand = "#8A4A40",
-        autobahn = "#FBF5E6", autobahnRand = "#5A4A40", hauptstrasse = "#FFFFFF", strasse = "#FFFFFF", strassenRand = "#7A6A60",
-        weg = "#7A6A60", bahn = "#222222", grenze = "#7A3E9D", text = "#2A1E18", textLeise = "#3A2E28", textHalo = "#FBF5E6",
-        wasserText = "#1F5E99", papier = true, uferLinie = "#3A7FB5", schriftOrt = GARAMOND, schriftStadt = GARAMOND, schriftKursiv = FELL_KURSIV,
+        name = "Reiseführer 1900", route = "#1F5FBF", land = "#F2ECC6", wasser = "#B5D0E3", wald = "#C9D9A8", gruen = "#F2ECC6",
+        park = "#D2DDB0", acker = "#F2ECC6", sand = "#EFE5BE", wohngebiet = "#E9A28A", gewerbe = "#E39B86",
+        gebaeude = "#DD8B74", gebaeudeRand = "#B4573F",
+        autobahn = "#F2ECC6", autobahnRand = "#4A3A30", hauptstrasse = "#F2ECC6", strasse = "#F2ECC6", strassenRand = "#4A3A30",
+        weg = "#4A3A30", bahn = "#222222", grenze = "#7A3E9D", text = "#1E1A17", textLeise = "#2A241E", textHalo = "#F2ECC6",
+        wasserText = "#1F4E7A", papier = true, wasserSchraffur = true, uferLinie = "#3A6E9A", parkBaumschlag = true,
+        planquadrate = true, gesperrteStadtteile = true,
+        schriftOrt = GARAMOND, schriftStadt = GARAMOND, schriftKursiv = FELL_KURSIV,
     )
 
     /** Kamera und Kacheln auf die Testregion Schleswig-Holstein begrenzt (Olaf 26.10.). */
@@ -354,7 +372,13 @@ object Stil {
             .put("line-dasharray", JSONArray("[3, 2]"))
             .put("line-width", zoomLinear(5 to 0.8, 12 to 2.0)))
 
+        if (f.grenzBand) ebene("grenzband", "line", "boundary", JSONArray("""["<=", ["get", "admin_level"], 6]"""), JSONObject()
+            .put("line-color", f.grenze).put("line-opacity", 0.35)
+            .put("line-width", zoomLinear(6 to 3.0, 10 to 7.0, 14 to 12.0)), null, null)
+        if (f.planquadrate) ebenen.put(planquadrate(quellen, f))
         if (f.rumben) ebenen.put(rumben(quellen))
+        // Papier über allen Flächen, Wasser und Straßen (Olaf: „viele historische karten waren ja auch papier“)
+        if (f.papier || f.papierUeber) ebene("papier-ueber", "background", null, null, JSONObject().put("background-pattern", Muster.PAPIER_UEBER), null, null)
 
         // Beschriftung: Glyphen liegen in assets/schrift (Noto Sans, OFL), nichts aus dem Netz
         if (f.beschriftung) beschriften(f, ::ebene)
@@ -366,6 +390,22 @@ object Stil {
             .put("sources", quellen)
             .put("layers", ebenen)
             .toString()
+    }
+
+    /** Planquadrate: Netz aus Breiten- und Längenlinien (≈ 1,1 km), ab Stadtzoom, als eingebettete GeoJSON-Quelle. */
+    private fun planquadrate(quellen: JSONObject, f: Farbsatz): JSONObject {
+        val features = JSONArray()
+        fun linie(a: Pair<Double, Double>, b: Pair<Double, Double>) = features.put(JSONObject().put("type", "Feature")
+            .put("properties", JSONObject())
+            .put("geometry", JSONObject().put("type", "LineString").put("coordinates",
+                JSONArray().put(JSONArray().put(a.second).put(a.first)).put(JSONArray().put(b.second).put(b.first)))))
+        var lat = SUED
+        while (lat <= NORD) { linie(lat to WEST, lat to OST); lat += 0.01 }
+        var lon = WEST
+        while (lon <= OST) { linie(SUED to lon, NORD to lon); lon += 0.016 }
+        quellen.put("planquadrate", JSONObject().put("type", "geojson").put("data", JSONObject().put("type", "FeatureCollection").put("features", features)))
+        return JSONObject().put("id", "planquadrate").put("type", "line").put("source", "planquadrate").put("minzoom", 12)
+            .put("paint", JSONObject().put("line-color", f.text).put("line-width", 0.6).put("line-opacity", 0.5))
     }
 
     /** Windrose über der Kieler Förde, 32 Rumben bis über SH hinaus, als eingebettete GeoJSON-Quelle. */
@@ -443,6 +483,7 @@ object Stil {
         }
         for ((klassen, groesse, schnitt) in ORTE) {
             schrift(f.text, groesse, schnitt).let { (l, p) ->
+                if (f.gesperrteStadtteile && klassen.contains("suburb")) l.put("text-transform", "uppercase").put("text-letter-spacing", 0.35)
                 ebene("name-ort-${klassen.first()}", "symbol", "place", klasse(*klassen), p, l, null)
             }
         }

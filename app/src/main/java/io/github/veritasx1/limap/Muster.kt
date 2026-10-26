@@ -36,6 +36,8 @@ object Muster {
     const val WALD = "muster-wald"
     const val WIESE = "muster-wiese"
     const val PARK = "muster-park"
+    /** Durchsichtige Papierstruktur über allem (Olaf: „viele historische karten waren ja auch papier“). */
+    const val PAPIER_UEBER = "muster-papier-ueber"
 
     private const val KACHEL_DP = 96
 
@@ -44,16 +46,17 @@ object Muster {
     /** Braucht der Wald, die Wiese, der Park ein Muster (Struktur und/oder Signatur)? */
     fun waldMuster(f: Farbsatz) = f.papier || f.waldMuster
     fun wieseMuster(f: Farbsatz) = f.papier || f.wieseMuster
-    fun parkMuster(f: Farbsatz) = f.papier || (f.wieseMuster && f.park == null)
+    fun parkMuster(f: Farbsatz) = f.papier || (f.wieseMuster && f.park == null) || f.parkBaumschlag
 
     /** Die Muster, die [f] braucht. */
     fun bilder(f: Farbsatz, dichte: Float): Map<String, Bitmap> = buildMap {
         if (f.papier) put(PAPIER, flaeche(f.land, f.papier, dichte))
+        if (f.papier || f.papierUeber) put(PAPIER_UEBER, ueber(dichte))
         if (f.wasserSchraffur) put(SCHRAFFUR, schraffur(f, dichte))
         if (waldMuster(f)) put(WALD, flaeche(f.wald, f.papier, dichte).also { if (f.waldMuster) baeume(it, f, dichte) })
         if (wieseMuster(f)) put(WIESE, flaeche(f.gruen, f.papier, dichte).also { if (f.wieseMuster) bueschel(it, f, dichte) })
         if (parkMuster(f)) put(PARK, flaeche(f.park ?: f.gruen, f.papier, dichte)
-            .also { if (f.wieseMuster && f.park == null) bueschel(it, f, dichte) })
+            .also { if (f.parkBaumschlag) baeume(it, f, dichte) else if (f.wieseMuster && f.park == null) bueschel(it, f, dichte) })
     }
 
     /**
@@ -97,6 +100,34 @@ object Muster {
         repeat(n / 6) {
             val x = zufall.nextFloat() * n; val y = zufall.nextFloat() * n
             val ex = x + (zufall.nextFloat() - 0.5f) * 14 * d; val ey = y + (zufall.nextFloat() - 0.5f) * 4 * d
+            for (dx in -1..1) for (dy in -1..1) c.drawLine(x + dx * n, y + dy * n, ex + dx * n, ey + dy * n, p)
+        }
+        return b
+    }
+
+    /** Nur die Struktur, ohne Grund: weiche Flecken, Sprenkel, Fasern auf Durchsichtig – liegt über allen Flächen. */
+    private fun ueber(d: Float): Bitmap {
+        val n = (128 * d).toInt()
+        val b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        val zufall = Random(1900)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        fun kreis(x: Float, y: Float, r: Float) { for (dx in -1..1) for (dy in -1..1) c.drawCircle(x + dx * n, y + dy * n, r, p) }
+        p.maskFilter = android.graphics.BlurMaskFilter(14 * d, android.graphics.BlurMaskFilter.Blur.NORMAL)
+        repeat(12) {
+            p.color = if (it % 2 == 0) 0x12603A10 else 0x16FFFFF0
+            kreis(zufall.nextFloat() * n, zufall.nextFloat() * n, (10 + zufall.nextFloat() * 18) * d)
+        }
+        p.maskFilter = null
+        repeat(n * n / 60) {
+            p.color = if (zufall.nextBoolean()) 0x105A3A10 else 0x10FFFFFF
+            kreis(zufall.nextFloat() * n, zufall.nextFloat() * n, (0.4f + zufall.nextFloat()) * d)
+        }
+        p.strokeWidth = 0.6f * d
+        p.color = 0x0E4A2E0E
+        repeat(n / 5) {
+            val x = zufall.nextFloat() * n; val y = zufall.nextFloat() * n
+            val ex = x + (zufall.nextFloat() - 0.5f) * 16 * d; val ey = y + (zufall.nextFloat() - 0.5f) * 4 * d
             for (dx in -1..1) for (dy in -1..1) c.drawLine(x + dx * n, y + dy * n, ex + dx * n, ey + dy * n, p)
         }
         return b
