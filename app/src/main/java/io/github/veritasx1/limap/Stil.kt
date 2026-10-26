@@ -97,6 +97,8 @@ data class Farbsatz(
     val tiefenFarben: List<String>? = null,
     /** Tiefenlinien und Lotungen (Farbe), Seezeichen zeichnen, „nicht zur Navigation“ zeigen. */
     val tiefenLinie: String? = null,
+    /** Trockenfallende Flächen (Watt), INT 1 grün. */
+    val wattFarbe: String? = null,
     val lotung: String? = null,
     val seezeichen: Boolean = false,
     val nichtZurNavigation: Boolean = false,
@@ -358,7 +360,7 @@ object Stil {
         weg = "#8A7A50", bahn = "#3A3A3A", grenze = "#7A3E9D", text = "#1A1A1A", textLeise = "#3A3A3A", textHalo = "#F5E8B0",
         wasserText = "#1D4F86", uferLinie = "#525A5C",
         tiefenFarben = listOf("#73B6EF", "#98C5F2", "#BAD5E1", "#D4EAEE", "#E4F2F4", "#EEF7F8", "#F6FBFC"),
-        tiefenLinie = "#6A8A9A", lotung = "#3A4A55", seezeichen = true, nichtZurNavigation = true,
+        tiefenLinie = "#6A8A9A", wattFarbe = "#83B295", lotung = "#3A4A55", seezeichen = true, nichtZurNavigation = true,
     )
 
     /** Kamera und Kacheln auf die Testregion Schleswig-Holstein begrenzt (Olaf 26.10.). */
@@ -421,6 +423,8 @@ object Stil {
         f.tiefenFarben?.let { farben ->
             val ab = listOf(0, 2, 5, 10, 20, 30, 50)
             val match = JSONArray().put("match").put(JSONArray().put("get").put("ab"))
+            // −3 = trockenfallend (Watt, INT 1 grün, ab sh-zusatz vom 26.10. abends)
+            match.put(-3).put(f.wattFarbe ?: farben.first())
             ab.forEachIndexed { i, t -> match.put(t).put(farben[minOf(i, farben.size - 1)]) }
             match.put(farben.last())
             zusatzEbene("tiefenzonen", "fill", "tiefenzonen", JSONObject().put("fill-color", match).put("fill-antialias", false))
@@ -453,20 +457,26 @@ object Stil {
         if (!f.nurKueste) strassen(f, ::ebene)
 
         // Seezeichen (vereinfacht nach INT 1): Tonnen und Baken als Kreis in ihrer Farbe, Feuer magenta; Name ab z13
+        // Seezeichen nach INT 1 (Seezeichen.kt): Tonnen, Baken, Festmacher, Felsen, Wracks als Bild; Feuer magenta;
+        // Hafen, Seegrund, Liegeplätze u. Ä. nicht als Punkt (Michelle 26.10.: violette Punkte ohne Bedeutung)
         if (f.seezeichen) {
-            val farbe = JSONArray("""["match", ["slice", ["coalesce", ["get", "buoy_lateral:colour"], ["get", "beacon_lateral:colour"],
-                ["get", "buoy_cardinal:colour"], ["get", "beacon_cardinal:colour"], ["get", "buoy_safe_water:colour"],
-                ["get", "buoy_special_purpose:colour"], ["get", "buoy_isolated_danger:colour"], ""], 0, 3],
-                "red", "#D3202A", "gre", "#2E8B3E", "yel", "#E8C21A", "bla", "#1A1A1A", "whi", "#FFFFFF", "#7A3E9D"]""")
-            val feuer = JSONArray("""["any", ["==", ["slice", ["get", "typ"], 0, 5], "light"], ["has", "light:character"]]""")
+            val feuer = JSONArray("""["any", ["==", ["slice", ["get", "typ"], 0, 5], "light"], ["has", "light:character"], ["has", "light:1:character"]]""")
+            val punkt = JSONArray("""["==", ["geometry-type"], "Point"]""")
+            val arten = JSONArray().put("match").put(JSONArray().put("get").put("typ")).put(JSONArray(Seezeichen.ARTEN)).put(true).put(false)
             zusatzEbene("feuer", "circle", "seezeichen", JSONObject().put("circle-color", "#C8007F").put("circle-opacity", 0.55)
-                .put("circle-radius", zoomLinear(8 to 3.0, 14 to 9.0)), minzoom = 8, filter = feuer)
-            zusatzEbene("seezeichen", "circle", "seezeichen", JSONObject().put("circle-color", farbe)
-                .put("circle-stroke-color", "#1A1A1A").put("circle-stroke-width", 0.8)
-                .put("circle-radius", zoomLinear(10 to 2.0, 15 to 5.0)), minzoom = 10, filter = JSONArray().put("!").put(feuer))
+                .put("circle-radius", zoomLinear(8 to 3.0, 14 to 9.0)), minzoom = 8, filter = JSONArray().put("all").put(punkt).put(feuer))
+            // Felsen, Wracks, Festmacher erst ab z13 (in der Kieler Förde über hundert); Fahrwasserzeichen ab z10
+            val klein = JSONArray("""["match", ["get", "typ"], ["rock", "wreck", "obstruction", "mooring"], true, false]""")
+            fun bilder(id: String, minzoom: Int, auswahl: JSONArray) = zusatzEbene(id, "symbol", "seezeichen", JSONObject(),
+                JSONObject().put("icon-image", Seezeichen.bildAusdruck()).put("icon-allow-overlap", true).put("icon-ignore-placement", true)
+                    .put("icon-size", zoomLinear(10 to 0.6, 15 to 1.0)),
+                minzoom = minzoom, filter = JSONArray().put("all").put(punkt).put(arten).put(auswahl))
+            bilder("seezeichen-klein", 13, klein)
+            bilder("seezeichen", 10, JSONArray().put("!").put(klein))
             zusatzEbene("seezeichen-name", "symbol", "seezeichen", JSONObject().put("text-color", f.text).put("text-halo-color", f.textHalo).put("text-halo-width", 1.2),
                 JSONObject().put("text-field", JSONArray().put("get").put("name")).put("text-font", JSONArray().put("Noto Sans Italic"))
-                    .put("text-size", 10).put("text-offset", JSONArray("[0, 1.1]")).put("text-anchor", "top"), minzoom = 13)
+                    .put("text-size", 10).put("text-offset", JSONArray("[0, 1.0]")).put("text-anchor", "top"),
+                minzoom = 13, filter = JSONArray().put("all").put(punkt).put(arten).put(JSONArray().put("!").put(klein)))
         }
         f.lotung?.let {
             zusatzEbene("lotungen", "symbol", "lotungen", JSONObject().put("text-color", it),

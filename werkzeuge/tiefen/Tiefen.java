@@ -37,13 +37,24 @@ public class Tiefen {
     static final double[] LINIEN = {0, 2, 5, 10, 15, 20, 30, 40, 50};
     // ab 0 minus ab 2 = Flachs und Sandbänke (punktiert)
     static final double[] ZONEN = {0, 2, 5, 10, 20, 30, 50};
+    // Trockenfallend (Watt, INT 1 grün): bis 3 m über dem Seekartennull, nur wo das BSH-Nordseeraster misst (Michelle 26.10.)
+    static final double TROCKEN = -3;
+    /**
+     * Das BSH-DGM der Nordsee bezieht sich auf NHN, Seekarten auf LAT (Seekartennull); LAT liegt an der
+     * schleswig-holsteinischen Westküste rund 1,5–2,0 m unter NHN. Ein fester Mittelwert reicht für „nicht zur
+     * Navigation“; ohne ihn lag das halbe Watt in der blauen 0–2-m-Zone. EMODnet ist schon auf LAT bezogen, die
+     * Ostsee hat kaum Tide.
+     */
+    static final double LAT_NORDSEE = 1.8;
     static final float FEHLT = Float.NaN;
+    /** Zellen aus dem BSH-Nordseeraster (nur dort gibt es Watt). */
+    static boolean[] nordsee = new boolean[NX * NY];
 
     public static void main(String[] a) throws Exception {
         float[] tiefe = new float[NX * NY];
         Arrays.fill(tiefe, FEHLT);
         int bsh = 0;
-        for (int i = 0; i < 2; i++) bsh += tiffEinlesen(Path.of(a[i]), tiefe);
+        for (int i = 0; i < 2; i++) bsh += tiffEinlesen(Path.of(a[i]), tiefe, i == 1);
         int emod = netcdfFuellen(Path.of(a[2]), tiefe);
         System.err.printf("Raster %dx%d: BSH %d Zellen, EMODnet %d Zellen%n", NX, NY, bsh, emod);
         Path aus = Path.of(a[3]);
@@ -54,7 +65,7 @@ public class Tiefen {
     }
 
     // ---------- GeoTIFF (unkomprimiert, Float32, Streifen) ----------
-    static int tiffEinlesen(Path p, float[] tiefe) throws IOException {
+    static int tiffEinlesen(Path p, float[] tiefe, boolean nordseeRaster) throws IOException {
         try (FileChannel ch = FileChannel.open(p)) {
             MappedByteBuffer b = ch.map(FileChannel.MapMode.READ_ONLY, 0, ch.size());
             b.order(b.get(0) == 'I' ? ByteOrder.LITTLE_ENDIAN : ByteOrder.BIG_ENDIAN);
@@ -91,7 +102,9 @@ public class Tiefen {
                     // NoData; genau 0 steht im BSH-Raster für „nicht vermessen“ (Land und Gewässer außerhalb der deutschen
                     // Zuständigkeit, z. B. dänische Ostsee) – dort entscheidet EMODnet
                     if (Float.isNaN(v) || v < -1000 || v > 1000 || v == 0f) continue;
-                    tiefe[zy * NX + zx] = -v; // Höhe → Tiefe (positiv unter dem Bezugsniveau)
+                    // Höhe → Tiefe unter LAT (positiv unter dem Seekartennull)
+                    tiefe[zy * NX + zx] = nordseeRaster ? (float) (-v - LAT_NORDSEE) : -v;
+                    if (nordseeRaster) nordsee[zy * NX + zx] = true;
                     gesetzt++;
                 }
             }
@@ -176,9 +189,10 @@ public class Tiefen {
 
     // ---------- Konturen (Marching Squares) ----------
     static float w(float[] t, int x, int y) {
-        if (x < 0 || y < 0 || x >= NX || y >= NY) return -1; // Rand: flach, schließt alle Ringe
+        // Rand und Lücken: „hoch über Wasser“, schließt alle Ringe – auch die Trockenfall-Zone (−3 m), für die −1 innen läge
+        if (x < 0 || y < 0 || x >= NX || y >= NY) return -1e4f;
         float v = t[y * NX + x];
-        return Float.isNaN(v) ? -1 : v;
+        return Float.isNaN(v) ? -1e4f : v;
     }
 
     /**
@@ -276,9 +290,15 @@ public class Tiefen {
         try (Writer o = Files.newBufferedWriter(datei)) {
             o.write("{\"type\":\"FeatureCollection\",\"features\":[\n");
             boolean erst = true; int n = 0;
-            for (double s : ZONEN) {
+            double[] stufen = new double[ZONEN.length + 1];
+            stufen[0] = TROCKEN;
+            System.arraycopy(ZONEN, 0, stufen, 1, ZONEN.length);
+            // Trockenfall-Zone nur im Nordseeraster: anderswo stünde niedriges Land (EMODnet-Höhen) darin
+            float[] watt = t.clone();
+            for (int i = 0; i < watt.length; i++) if (!nordsee[i]) watt[i] = FEHLT;
+            for (double s : stufen) {
                 List<List<double[]>> aussen = new ArrayList<>(), loecher = new ArrayList<>();
-                List<List<double[]>> ketten = verketten(segmente(t, s, true));
+                List<List<double[]>> ketten = verketten(segmente(s < 0 ? watt : t, s, true));
                 long offen = ketten.stream().filter(k -> !gleich(k.get(0), k.get(k.size() - 1))).count();
                 if (offen > 0) System.err.println("Zone " + s + ": " + offen + " offene Ketten von " + ketten.size());
                 for (List<double[]> ring : ketten) {

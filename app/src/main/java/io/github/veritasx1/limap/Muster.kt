@@ -57,6 +57,7 @@ object Muster {
     fun bilder(f: Farbsatz, dichte: Float): Map<String, Bitmap> = buildMap {
         if (f.ackerStreifen) put(ACKER, acker(f, dichte))
         if (f.wasserSchraffur) put(SCHRAFFUR, schraffur(f, dichte))
+        if (f.seezeichen) putAll(Seezeichen.bilder(dichte))
         if (waldMuster(f)) put(WALD, flaeche(f.wald, false, dichte).also { if (f.waldMuster) baeume(it, f, dichte) })
         if (wieseMuster(f)) put(WIESE, flaeche(f.gruen, false, dichte).also { if (f.wieseMuster) bueschel(it, f, dichte) })
         if (parkMuster(f)) put(PARK, flaeche(f.park ?: f.gruen, false, dichte)
