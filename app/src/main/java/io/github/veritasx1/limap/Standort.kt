@@ -36,7 +36,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeJoin
@@ -46,6 +45,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import org.maplibre.android.camera.CameraUpdateFactory
 import kotlin.math.abs
 import androidx.core.content.ContextCompat
@@ -93,9 +93,12 @@ fun standortAktivieren(context: Context, karte: MapLibreMap, stil: Style) {
     komponente.renderMode = RenderMode.COMPASS
 }
 
-/** Runder Glasknopf oben rechts; fragt beim ersten Tipp nach „Genauer Standort“ (nur während der Nutzung). */
+/**
+ * Standort, untere Hälfte der Kartenkapsel ([KartenKapsel]); ohne eigenes Glas. Fragt beim ersten Tipp nach
+ * „Genauer Standort“ (nur während der Nutzung).
+ */
 @Composable
-fun StandortKnopf(karte: MapLibreMap?, stil: Style?, dunkel: Boolean, glas: LiGlasQuelle, modifier: Modifier = Modifier) {
+fun StandortKnopf(karte: MapLibreMap?, stil: Style?, dunkel: Boolean, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var zustand by remember { mutableIntStateOf(AUS) }
 
@@ -136,13 +139,10 @@ fun StandortKnopf(karte: MapLibreMap?, stil: Style?, dunkel: Boolean, glas: LiGl
     }
 
     val blau = Color(if (dunkel) 0xFF0A84FF else 0xFF007AFF)
-    // rund wie Apples Glasknöpfe (Michelle 0.1.2, Hinweis 4); Feinmaß nach iPhone-Messung (0c9698bb)
-    val form = CircleShape
     Box(
         modifier
-            .size(44.dp)
-            .liGlasFlaeche(glas, form, LiGlas.KLEIN, glasToenung(dunkel), dunkel, frost = GLAS_FROST)
-            .liDruecken(form)
+            .size(KNOPF)
+            .liDruecken(CircleShape)
             .semantics { contentDescription = "Mein Standort" }
             .clickable {
                 when {
@@ -175,38 +175,60 @@ fun StandortKnopf(karte: MapLibreMap?, stil: Style?, dunkel: Boolean, glas: LiGl
 }
 
 /**
- * Kompass wie Apple Karten unter dem Standortknopf (91b6931c): nur sichtbar, wenn die Karte gedreht ist,
- * Tipp dreht nach Norden. Nur Nadel, ohne „N“ (Olaf 26.10.). Ersetzt MapLibres Kompass, der über der Statusleiste lag.
+ * Kompass wie Apple Karten iOS 27 (91b6931c, iPhone-Messung 26.10., Olaf: „wie am iPhone, mit N und ohne kippen“):
+ * Glasscheibe mit aufrechtem Buchstaben der Richtung, in die die Bildschirmoberkante zeigt (N/O/S/W, je 90°,
+ * iPhone: bearing ≈ 115° → „O“), Strichkranz und rotem Dreieck am Rand zum Kartennorden; Kranz und Dreieck
+ * drehen mit −bearing. Nur sichtbar, wenn die Karte gedreht ist; Tipp dreht nach Norden.
  */
 @Composable
-fun KompassKnopf(
-    karte: MapLibreMap?, richtung: Double, neigung: Double, dunkel: Boolean, glas: LiGlasQuelle, modifier: Modifier = Modifier,
-) {
+fun KompassKnopf(karte: MapLibreMap?, richtung: Double, dunkel: Boolean, glas: LiGlasQuelle, modifier: Modifier = Modifier) {
     val gedreht = abs(richtung) >= 0.5 && abs(richtung - 360) >= 0.5
-    if (karte == null || (!gedreht && neigung < 0.5)) return
+    if (karte == null || !gedreht) return
     val form = CircleShape
     val rot = Color(if (dunkel) 0xFFFF453A else 0xFFFF3B30)
-    val grau = Color(0xFF8E8E93)
+    val strichHell = Color(if (dunkel) 0x66FFFFFF else 0x553C3C43)
+    val strichDunkel = Color(if (dunkel) 0xCCFFFFFF else 0xCC3C3C43)
+    val schrift = Color(if (dunkel) 0xFFFFFFFF else 0xFF000000)
     Box(
         modifier
-            .size(44.dp)
-            // Die ganze Glasscheibe kippt mit der Kartenneigung wie bei Apple, Nadel inklusive (f80e1020, Olaf)
-            .graphicsLayer {
-                rotationX = neigung.toFloat()
-                cameraDistance = 8f * density
-            }
+            .size(KNOPF)
             .liGlasFlaeche(glas, form, LiGlas.KLEIN, glasToenung(dunkel), dunkel, frost = GLAS_FROST)
             .liDruecken(form)
             .semantics { contentDescription = "Kompass, nach Norden drehen" }
             .clickable { karte.animateCamera(CameraUpdateFactory.bearingTo(0.0), 300) },
+        contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.size(44.dp).rotate(-richtung.toFloat())) {
+        Canvas(Modifier.size(KNOPF).rotate(-richtung.toFloat())) {
             val m = center
-            val l = size.minDimension * 0.30f
-            val b = size.minDimension * 0.07f
-            drawPath(Path().apply { moveTo(m.x, m.y - l); lineTo(m.x + b, m.y); lineTo(m.x - b, m.y); close() }, rot)
-            drawPath(Path().apply { moveTo(m.x, m.y + l); lineTo(m.x + b, m.y); lineTo(m.x - b, m.y); close() }, grau)
+            val r = size.minDimension / 2f
+            // Strichkranz: 36 Striche, alle 90° dunkler
+            for (i in 0 until 36) {
+                val w = Math.toRadians(i * 10.0)
+                val dx = kotlin.math.sin(w).toFloat()
+                val dy = -kotlin.math.cos(w).toFloat()
+                val aussen = r * 0.86f
+                val innen = r * (if (i % 9 == 0) 0.70f else 0.76f)
+                drawLine(
+                    if (i % 9 == 0) strichDunkel else strichHell,
+                    androidx.compose.ui.geometry.Offset(m.x + dx * innen, m.y + dy * innen),
+                    androidx.compose.ui.geometry.Offset(m.x + dx * aussen, m.y + dy * aussen),
+                    strokeWidth = r * 0.04f,
+                )
+            }
+            // Rotes Dreieck außen am Kranz, Spitze zum Kartennorden
+            val b = r * 0.12f
+            drawPath(Path().apply {
+                moveTo(m.x, m.y - r * 0.98f); lineTo(m.x + b, m.y - r * 0.80f); lineTo(m.x - b, m.y - r * 0.80f); close()
+            }, rot)
         }
+        androidx.compose.foundation.text.BasicText(
+            himmelsrichtung(richtung),
+            style = androidx.compose.ui.text.TextStyle(
+                color = schrift,
+                fontSize = androidx.compose.ui.unit.TextUnit(17f, androidx.compose.ui.unit.TextUnitType.Sp),
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            ),
+        )
     }
 }
 
@@ -221,7 +243,7 @@ fun DreiDKnopf(karte: MapLibreMap?, zoom: Double, neigung: Double, dunkel: Boole
     val form = CircleShape
     Box(
         modifier
-            .size(44.dp)
+            .size(KNOPF)
             .liGlasFlaeche(glas, form, LiGlas.KLEIN, glasToenung(dunkel), dunkel, frost = GLAS_FROST)
             .liDruecken(form)
             .semantics { contentDescription = if (geneigt) "Karte flach (2D)" else "Karte in 3D neigen" }
@@ -242,3 +264,58 @@ fun DreiDKnopf(karte: MapLibreMap?, zoom: Double, neigung: Double, dunkel: Boole
 /** Ab diesem Zoom (Straßen) zeigt Apple den 3D-Knopf; Neigung wie Apples 3D-Ansicht, Messung steht aus. */
 const val DREI_D_AB_ZOOM = 15.0
 const val DREI_D_NEIGUNG = 55.0
+
+/** Himmelsrichtung der Bildschirmoberkante: N 315–45°, O 45–135°, S 135–225°, W 225–315°. */
+fun himmelsrichtung(bearing: Double): String {
+    val b = ((bearing % 360.0) + 360.0) % 360.0
+    return arrayOf("N", "O", "S", "W")[((b + 45.0) / 90.0).toInt() % 4]
+}
+
+/** Maße nach der iPhone-Messung (Apple Karten iOS 27.0.1, Michelle 26.10., 0c9698bb). */
+val KNOPF = 48.dp
+val KNOPF_ABSTAND = 7.5.dp
+val KNOPF_RAND = 22.dp
+val KNOPF_UEBER_KARTE = 16.dp
+/** Kapsel rechts: Kartenmodus oben, Standort unten, Symbolmitten 57 dp auseinander. */
+val KAPSEL_HOEHE = 104.5.dp
+
+/**
+ * Glaskapsel rechts unten wie Apple: oben Kartenmodus, unten Standort. Kartenmodus öffnet den Dialog aus
+ * c5c94920, sobald er gebaut ist ([kartenmodus] = null: Knopf sichtbar, aber ohne Aktion).
+ */
+@Composable
+fun KartenKapsel(
+    karte: MapLibreMap?, stil: Style?, dunkel: Boolean, glas: LiGlasQuelle,
+    kartenmodus: (() -> Unit)?, modifier: Modifier = Modifier,
+) {
+    val farbe = Color(if (dunkel) 0xFFEBEBF5 else 0xFF1C1C1E)
+    Box(
+        modifier
+            .size(KNOPF, KAPSEL_HOEHE)
+            .liGlasFlaeche(glas, RoundedCornerShape(KNOPF / 2), LiGlas.KLEIN, glasToenung(dunkel), dunkel, frost = GLAS_FROST),
+    ) {
+        Box(
+            Modifier
+                .align(Alignment.TopCenter)
+                .size(KNOPF)
+                .liDruecken(CircleShape)
+                .semantics { contentDescription = "Kartenmodus" }
+                .then(if (kartenmodus != null) Modifier.clickable { kartenmodus() } else Modifier),
+            contentAlignment = Alignment.Center,
+        ) {
+            // Gefaltete Karte wie SF Symbols „map“
+            Canvas(Modifier.size(22.dp)) {
+                val s = size.minDimension / 24f
+                val umriss = Path().apply {
+                    moveTo(3f * s, 6f * s); lineTo(9f * s, 3.5f * s); lineTo(15f * s, 6f * s); lineTo(21f * s, 3.5f * s)
+                    lineTo(21f * s, 18f * s); lineTo(15f * s, 20.5f * s); lineTo(9f * s, 18f * s); lineTo(3f * s, 20.5f * s); close()
+                }
+                val strich = Stroke(width = 1.7f * s, join = StrokeJoin.Round)
+                drawPath(umriss, farbe, style = strich)
+                drawLine(farbe, androidx.compose.ui.geometry.Offset(9f * s, 3.5f * s), androidx.compose.ui.geometry.Offset(9f * s, 18f * s), 1.7f * s)
+                drawLine(farbe, androidx.compose.ui.geometry.Offset(15f * s, 6f * s), androidx.compose.ui.geometry.Offset(15f * s, 20.5f * s), 1.7f * s)
+            }
+        }
+        StandortKnopf(karte, stil, dunkel, Modifier.align(Alignment.BottomCenter))
+    }
+}

@@ -132,17 +132,27 @@ private fun LiMapOberflaeche() {
             onDispose { k?.removeOnCameraMoveListener(hoerer) }
         }
 
-        // Knopfstapel rechts oben, unterhalb von Statusleiste und Kameraloch
+        // Bedienelemente wie Apple Karten iOS 27 (iPhone-Messung 26.10., 0c9698bb): zwei Spalten 16 dp über der
+        // Suchkarte, 22 dp vom Rand; links runde Knöpfe (Kompass, 2D/3D; Umsehen folgt mit Panoramax),
+        // rechts die Kapsel aus Kartenmodus und Standort. Unterkanten bündig.
+        val ueberSuche = SUCHE_UNTEN + SUCHE_HOEHE + KNOPF_UEBER_KARTE
         Column(
-            Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.End))
-                // HIG/Kit 27: 16 dp Rand zur Glasleiste oben (Leiste = Statusleiste + 6 dp) und zum rechten Rand (0c9698bb)
-                .padding(top = 6.dp + 16.dp, end = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.align(Alignment.BottomStart)
+                .navigationBarsPadding()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))
+                .padding(start = KNOPF_RAND, bottom = ueberSuche),
+            verticalArrangement = Arrangement.spacedBy(KNOPF_ABSTAND),
         ) {
-            StandortKnopf(karte, stil, dunkel, glas)
+            KompassKnopf(karte, richtung, dunkel, glas)
             DreiDKnopf(karte, zoom, neigung, dunkel, glas)
-            KompassKnopf(karte, richtung, neigung, dunkel, glas)
         }
+        KartenKapsel(
+            karte, stil, dunkel, glas, kartenmodus = null,
+            modifier = Modifier.align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End))
+                .padding(end = KNOPF_RAND, bottom = ueberSuche),
+        )
 
         if (!vorhanden) {
             BasicText(
@@ -152,15 +162,15 @@ private fun LiMapOberflaeche() {
             )
         }
 
-        // Namensnennung fest an der Karte, 7 dp seitlich, 10 dp über dem Suchfeld (HIG maps, e0eb70a8);
-        // Tipp öffnet später die Quellenseite (554c0a8b). Auf einer kleinen Glaskapsel mit Frost, weil
-        // Kartennamen nicht ausweichen können (Ottendorf, 0.1.5); bei großer Schrift umbrechen
+        // Namensnennung fest an der Karte, 10 dp über dem Suchfeld (HIG maps, e0eb70a8); Tipp öffnet später die
+        // Quellenseite (554c0a8b). Auf kleiner Glaskapsel, weil Kartennamen nicht ausweichen können (Ottendorf).
+        // Mittig zwischen den Knopfspalten, die links und rechts unten liegen (0c9698bb); umbrechen bei großer Schrift
         BasicText(
             Stil.NAMENSNENNUNG,
             Modifier
-                .align(Alignment.BottomStart)
+                .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(start = 7.dp, end = 7.dp, bottom = 12.dp + 52.dp + 10.dp)
+                .padding(start = KNOPF_RAND + KNOPF + 8.dp, end = KNOPF_RAND + KNOPF + 8.dp, bottom = SUCHE_UNTEN + SUCHE_HOEHE + 10.dp)
                 .liGlasFlaeche(glas, RoundedCornerShape(50), LiGlas.KLEIN, toenung, dunkel, frost = GLAS_FROST)
                 .padding(horizontal = 6.dp, vertical = 2.dp),
             style = TextStyle(fontSize = 11.sp, color = Color(if (dunkel) 0xFFA1A1A8 else 0xFF6E6E73)),
@@ -172,9 +182,9 @@ private fun LiMapOberflaeche() {
             Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = 16.dp, vertical = SUCHE_UNTEN)
                 .fillMaxWidth()
-                .height(52.dp)
+                .height(SUCHE_HOEHE)
                 .liGlasFlaeche(glas, RoundedCornerShape(26.dp), LiGlas.REGULAR, toenung, dunkel, frost = GLAS_FROST),
             contentAlignment = Alignment.CenterStart,
         ) {
@@ -252,6 +262,10 @@ val GLAS_FROST = 0.dp
  * 0x38000000), damit Namen darunter nur blass durchscheinen (c40e0725, Olaf 26.10.).
  */
 fun glasToenung(dunkel: Boolean): Int = if (dunkel) 0x5C000000 else 0x8CFFFFFF.toInt()
+
+/** Suchfeld unten (vorläufig bis zur Suchkarte bf5cf778): Abstand zum unteren Rand und Höhe. */
+private val SUCHE_UNTEN = 12.dp
+private val SUCHE_HOEHE = 52.dp
 
 /** Breiter als das Randband der Linse, damit es außerhalb des Bildschirms liegt. */
 private val STATUSGLAS_UEBERSTAND = 24.dp
