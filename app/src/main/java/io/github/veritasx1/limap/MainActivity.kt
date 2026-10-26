@@ -156,7 +156,7 @@ private fun LiMapOberflaeche() {
         // Suchkarte (wandern mit ihr), 22 dp vom Rand; links runde Knöpfe (Kompass, 2D/3D; Umsehen folgt mit
         // Panoramax), rechts die Kapsel aus Kartenmodus und Standort, Unterkanten bündig. Ausgeblendet, solange die
         // Kartenmodi offen sind oder die Suchkarte groß ist (wie Apple).
-        val ueberSuche = (if (quer) 8.dp else suche.oberkante) + KNOPF_UEBER_KARTE
+        val ueberSuche = (if (quer) 8.dp else suche.oberkante) + (if (quer) KNOPF_UEBER_KARTE else suche.knopfAbstand)
         val knoepfe = !modiOffen && (quer || suche.stufe != Stufe.GROSS)
         if (knoepfe) Column(
             Modifier.align(Alignment.BottomStart)
@@ -204,9 +204,9 @@ private fun LiMapOberflaeche() {
         )
 
         Suchkarte(
-            suche, frei = maxHeight - unten, oben = oben, quer = quer, dunkel = dunkel, glas = glas,
+            suche, gesamt = maxHeight, oben = oben, unten = unten, quer = quer, dunkel = dunkel, glas = glas,
+            // Unterer Abstand regelt die Suchkarte selbst (flach über, ab mittel auf der Gestenleiste wie iPhone)
             modifier = Modifier.align(if (quer) Alignment.BottomStart else Alignment.BottomCenter)
-                .navigationBarsPadding()
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)),
         )
 
