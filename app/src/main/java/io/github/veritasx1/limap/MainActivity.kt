@@ -164,7 +164,7 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
     var modiOffen by rememberSaveable { mutableStateOf(false) }
     val toenung = glasToenung(dunkel)
     // Papier über der Karte (historische Stile), hängt an einem festen Kartenpunkt
-    val papier = remember { PapierLage(context) }
+    val papier = remember { PapierLage() }
     // Breite, Länge, Zoom, Richtung, Neigung – übersteht Neuaufbau und Prozessende (355fc1f3)
     val kamera = rememberSaveable { sprung.value?.copyOf() ?: doubleArrayOf(54.3233, 10.1228, 11.0, 0.0, 0.0) }
     var zoom by remember { mutableStateOf(kamera[2]) }
@@ -179,10 +179,10 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
     BoxWithConstraints(Modifier.fillMaxSize()) {
         KartenAnsicht(
             kamera,
-            Modifier.fillMaxSize().liGlasQuelle(glas).papier(
-                papier, messen.value.overlay && modus.farben(systemDunkel).let { it.papier || it.papierUeber },
-            ),
+            Modifier.fillMaxSize().liGlasQuelle(glas),
         ) { karte = it }
+        // Papier als eigene, statische Ebene über der Karte, außerhalb der Glasquelle (0.1.44)
+        if (messen.value.overlay && modus.farben(systemDunkel).let { it.papier || it.papierUeber }) PapierAnsicht(papier)
 
         // Statusleiste auf Glas statt mitten in der Beschriftung (c40e0725): Leistenhöhe plus 6 dp
         StatusleistenGlas(glas, toenung, dunkel, Modifier.align(Alignment.TopCenter))
