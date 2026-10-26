@@ -163,8 +163,6 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
     }
     var modiOffen by rememberSaveable { mutableStateOf(false) }
     val toenung = glasToenung(dunkel)
-    // Papier über der ganzen Karte (historische Stile), hängt an einem festen Kartenpunkt
-    val papier = remember { PapierLage() }
     // Breite, Länge, Zoom, Richtung, Neigung – übersteht Neuaufbau und Prozessende (355fc1f3)
     val kamera = rememberSaveable { sprung.value?.copyOf() ?: doubleArrayOf(54.3233, 10.1228, 11.0, 0.0, 0.0) }
     var zoom by remember { mutableStateOf(kamera[2]) }
@@ -177,11 +175,9 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
 
     androidx.compose.runtime.CompositionLocalProvider(LocalKraeftigesGlas provides modus.farben(systemDunkel).kraeftigesGlas) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val farbenJetzt = messen.value.anwenden(modus.farben(systemDunkel))
         KartenAnsicht(
             kamera,
-            Modifier.fillMaxSize().liGlasQuelle(glas)
-                .papier(papier, messen.value.overlay && (farbenJetzt.papier || farbenJetzt.papierUeber)),
+            Modifier.fillMaxSize().liGlasQuelle(glas),
         ) { karte = it }
 
         // Statusleiste auf Glas statt mitten in der Beschriftung (c40e0725): Leistenhöhe plus 6 dp
@@ -226,7 +222,7 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
         LaunchedEffect(karte, dunkel, modus, messen.value) {
             val k = karte ?: return@LaunchedEffect
             val farben = messen.value.anwenden(modus.farben(systemDunkel))
-            k.setStyle(Muster.mitBildern(Style.Builder().fromJson(Stil.json(farben, datei.absolutePath)), farben, dichte.density)) { geladen ->
+            k.setStyle(Muster.mitBildern(Style.Builder().fromJson(Stil.json(farben, datei.absolutePath, messen.value.overlay)), farben, dichte.density)) { geladen ->
                 stil = geladen
                 // War der Standort schon erlaubt, gleich anzeigen (ohne Kamera zu bewegen)
                 standortAktivieren(context, k, geladen)
@@ -239,8 +235,6 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
                 k?.let {
                     richtung = it.cameraPosition.bearing; neigung = it.cameraPosition.tilt; zoom = it.cameraPosition.zoom
                     mitte = it.cameraPosition.target // nur der Planzeiger liest das
-                    val anker = it.projection.toScreenLocation(PAPIER_ANKER)
-                    papier.x = anker.x; papier.y = anker.y; papier.drehung = -it.cameraPosition.bearing.toFloat()
                 }
             }
             k?.addOnCameraMoveListener(hoerer)
@@ -460,9 +454,6 @@ data class Messschalter(val overlay: Boolean = true, val signaturen: Boolean = t
         schriftKursiv = if (schrift) f.schriftKursiv else null,
     )
 }
-
-/** Fester Kartenpunkt, an dem das Papier „klebt“. */
-private val PAPIER_ANKER = LatLng(54.0, 10.0)
 
 /** Gitterfarben: Blau wie auf topographischen Karten, im Dunkeln heller. */
 val GITTER_HELL = Gitter.Aussehen("#1E5AA8", "#FFFFFF")

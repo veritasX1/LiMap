@@ -47,7 +47,7 @@ object Muster {
     private fun farbe(hex: String) = android.graphics.Color.parseColor(hex)
 
     /** Braucht der Wald, die Wiese, der Park ein Muster (Struktur und/oder Signatur)? */
-    // Papier liegt seit 0.1.38 als eine Compose-Lage über der Karte (PapierLage); im Stil nur noch Signaturen,
+    // Papier liegt seit 0.1.41 als eigene Rasterlage im Stil (Stil.json, assets/papier); hier nur noch Signaturen,
     // weil jede fill-pattern-Lage an dichten Stellen teuer ist (Michelle 0.1.37: bis 33 % zu späte Bilder).
     fun waldMuster(f: Farbsatz) = f.waldMuster
     fun wieseMuster(f: Farbsatz) = f.wieseMuster
@@ -73,7 +73,7 @@ object Muster {
         return builder
     }
 
-    /** Kachel in [grund]; mit [papier] leicht fleckig (Sprenkel, Fasern). Seit 0.1.38 nur noch ohne – das Papier liegt in [PapierLage]. */
+    /** Kachel in [grund]; mit [papier] leicht fleckig (Sprenkel, Fasern). Seit 0.1.38 nur noch ohne – das Papier ist eine eigene Rasterlage. */
     private fun flaeche(grund: String, papier: Boolean, d: Float): Bitmap {
         val n = (KACHEL_DP * d).toInt()
         val b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)

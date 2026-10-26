@@ -335,7 +335,8 @@ object Stil {
     const val OST = 11.35
 
     /** Stil-JSON für Kacheln im OpenMapTiles-Schema (Planetiler) aus [pmtiles] (Dateipfad). */
-    fun json(f: Farbsatz, pmtiles: String): String {
+    /** [papierLage] = Papier als Rasterlage über den Flächen (Messschalter overlay, 0.1.40). */
+    fun json(f: Farbsatz, pmtiles: String, papierLage: Boolean = true): String {
         val quelle = JSONObject()
             .put("type", "vector")
             .put("url", "pmtiles://file://$pmtiles")
@@ -351,7 +352,7 @@ object Stil {
             ebenen.put(e)
         }
 
-        // Papier: eine Compose-Lage über der Karte (PapierLage), nicht im Stil
+        // Papier: eigene Rasterlage weiter oben (papier-1/papier-2), nicht als Hintergrundmuster
         ebene("hintergrund", "background", null, null, JSONObject().put("background-color", f.land))
 
         // Flächen von unten nach oben
@@ -397,6 +398,17 @@ object Stil {
             .put("line-width", zoomLinear(6 to 3.0, 10 to 7.0, 14 to 12.0)), null, null)
         if (f.planquadrate) ebenen.put(planquadrate(quellen, f))
         if (f.rumben) ebenen.put(rumben(quellen))
+        // Papier als Rasterlage im selben GL-Durchgang (0.1.41): durchsichtige, nahtlose 512-px-Kachel aus den Assets,
+        // für jede Kachel dieselbe Datei – ortsfest, und zwei Lagen mit teilerfremder Kachelgröße (256/331), damit
+        // sich keine Wiederholung zeigt. Das Compose-Overlay kostete ≈ 20 Punkte zu später Bilder (Michelle 0.1.40).
+        if (papierLage && (f.papier || f.papierUeber)) {
+            for ((id, datei, groesse) in listOf(Triple("papier-1", "fein.png", 256), Triple("papier-2", "fein2.png", 331))) {
+                quellen.put(id, JSONObject().put("type", "raster").put("tileSize", groesse).put("maxzoom", 24)
+                    .put("tiles", JSONArray().put("asset://papier/$datei")))
+                ebenen.put(JSONObject().put("id", id).put("type", "raster").put("source", id)
+                    .put("paint", JSONObject().put("raster-opacity", 1.0).put("raster-fade-duration", 0)))
+            }
+        }
 
 
         // Beschriftung: Glyphen liegen in assets/schrift (Noto Sans, OFL), nichts aus dem Netz
