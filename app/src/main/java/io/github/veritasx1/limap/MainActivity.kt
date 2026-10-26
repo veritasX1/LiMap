@@ -96,7 +96,24 @@ class MainActivity : ComponentActivity() {
         MapLibre.getInstance(this)
         // Fest „offline“: MapLibre fragt dann nie den Netzstatus ab (ACCESS_NETWORK_STATE entfernt)
         MapLibre.setConnected(false)
-        setContent { LiMapOberflaeche() }
+        sprung.value = kameraAus(intent)
+        setContent { LiMapOberflaeche(sprung) }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        sprung.value = kameraAus(intent)
+    }
+
+    /** Ziel aus dem Aufruf, für Tests (Michelle 0.1.34): `am start … --ef lat 54.3 --ef lon 10.1 --ef zoom 8`. */
+    private val sprung = androidx.compose.runtime.mutableStateOf<DoubleArray?>(null)
+
+    private fun kameraAus(i: android.content.Intent?): DoubleArray? {
+        if (i == null || !i.hasExtra("lat") || !i.hasExtra("lon")) return null
+        return doubleArrayOf(
+            i.getFloatExtra("lat", 0f).toDouble(), i.getFloatExtra("lon", 0f).toDouble(),
+            i.getFloatExtra("zoom", 11f).toDouble(), 0.0, 0.0,
+        )
     }
 }
 
@@ -104,7 +121,7 @@ class MainActivity : ComponentActivity() {
 fun kartenDatei(context: android.content.Context) = File(context.getExternalFilesDir(null), "karten/sh.pmtiles")
 
 @Composable
-private fun LiMapOberflaeche() {
+private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?>) {
     val context = LocalContext.current
     val systemDunkel = isSystemInDarkTheme()
     val datei = remember { kartenDatei(context) }
@@ -130,7 +147,7 @@ private fun LiMapOberflaeche() {
     var modiOffen by rememberSaveable { mutableStateOf(false) }
     val toenung = glasToenung(dunkel)
     // Breite, Länge, Zoom, Richtung, Neigung – übersteht Neuaufbau und Prozessende (355fc1f3)
-    val kamera = rememberSaveable { doubleArrayOf(54.3233, 10.1228, 11.0, 0.0, 0.0) }
+    val kamera = rememberSaveable { sprung.value?.copyOf() ?: doubleArrayOf(54.3233, 10.1228, 11.0, 0.0, 0.0) }
     var zoom by remember { mutableStateOf(kamera[2]) }
     var mitte by remember { mutableStateOf<LatLng?>(null) }
 
@@ -162,6 +179,12 @@ private fun LiMapOberflaeche() {
             val z = k.cameraPosition.zoom
             val json = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { Gitter.geojson(grenzen, z) }
             Gitter.zeigen(s, json, if (systemDunkel) GITTER_DUNKEL else GITTER_HELL)
+        }
+
+        // Sprung aus dem Aufruf (am start --ef lat/lon/zoom), auch bei schon laufender App
+        LaunchedEffect(karte, sprung.value) {
+            val z = sprung.value ?: return@LaunchedEffect
+            karte?.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(z[0], z[1]), z[2]))
         }
 
         // Gewählter Suchtreffer als roter Punkt (Ortskarte folgt mit c59661d7); nach jedem Stilwechsel neu

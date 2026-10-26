@@ -78,6 +78,9 @@ data class Farbsatz(
      * Kolorit abheben, z. B. kein Rot auf Portolan-Rot. Navigation selbst folgt mit 216a2dc7.
      */
     val route: String = "#007AFF",
+    /** Parks eigene Farbe (sonst wie [gruen]); Grünland mit Strichbüschel-Signatur (Muster.WIESE). */
+    val park: String? = null,
+    val wieseMuster: Boolean = false,
     /** Rumbenlinien einer Windrose wie auf Portolanen (32 Striche, Haupt-/Halb-/Viertelwinde schwarz/rot/grün). */
     val rumben: Boolean = false,
 )
@@ -214,7 +217,7 @@ object Stil {
 
     /** Mercator-Atlas (16. Jh.): handkoloriert, Grenzen als Farbbänder. */
     val MERCATOR = HELL.copy(
-        name = "Mercator", route = "#1F5FBF", land = "#F0E3BE", wasser = "#CFDFCF", wald = "#CADBA4", gruen = "#DCE5B8", acker = "#F0E3BE",
+        name = "Mercator", route = "#1F5FBF", land = "#F0E3BE", wasser = "#CFDFCF", wald = "#B9CF8A", gruen = "#E6E2AE", acker = "#F0E3BE",
         wohngebiet = "#E6CFA8", gewerbe = "#E6CFA8", gebaeude = "#B39672", gebaeudeRand = "#6B5034",
         autobahn = "#E6CFA8", autobahnRand = "#6B5034", hauptstrasse = "#F0E3BE", strasse = "#F0E3BE", strassenRand = "#8A6C4A",
         weg = "#8A6C4A", bahn = "#6B5034", grenze = "#B5527A", text = "#2B2118", textLeise = "#4A3A28", textHalo = "#F0E3BE",
@@ -224,7 +227,7 @@ object Stil {
 
     /** Preußische Generalstabskarte (19. Jh.): schwarzer Stich, Fraktur. */
     val GENERALSTAB = HELL.copy(
-        name = "Generalstab", route = "#D32F2F", land = "#F7F3EA", wasser = "#F7F3EA", wald = "#F7F3EA", gruen = "#F7F3EA", acker = "#F7F3EA",
+        name = "Generalstab", route = "#D32F2F", land = "#F7F3EA", wasser = "#F7F3EA", wald = "#F7F3EA", gruen = "#F7F3EA", acker = "#F7F3EA", wieseMuster = true,
         sand = "#F2EDE0", wohngebiet = "#EDE7DA", gewerbe = "#EDE7DA", gebaeude = "#1B1B1B", gebaeudeRand = "#1B1B1B",
         autobahn = "#F7F3EA", autobahnRand = "#1B1B1B", hauptstrasse = "#F7F3EA", strasse = "#F7F3EA", strassenRand = "#1B1B1B",
         weg = "#1B1B1B", bahn = "#1B1B1B", grenze = "#1B1B1B", text = "#111111", textLeise = "#222222", textHalo = "#F7F3EA",
@@ -234,7 +237,7 @@ object Stil {
 
     /** Messtischblatt (TK25 um 1900): schwarze Zeichnung, Gewässer blau, Wald mit Baumsignatur. */
     val MESSTISCHBLATT = HELL.copy(
-        name = "Messtischblatt", route = "#D32F2F", land = "#FBF7EC", wasser = "#DCE9F2", wald = "#FBF7EC", gruen = "#FBF7EC", acker = "#FBF7EC",
+        name = "Messtischblatt", route = "#D32F2F", land = "#FBF7EC", wasser = "#DCE9F2", wald = "#FBF7EC", gruen = "#FBF7EC", acker = "#FBF7EC", wieseMuster = true,
         sand = "#F6EFDC", wohngebiet = "#F1EBDD", gewerbe = "#F1EBDD", gebaeude = "#3A3A3A", gebaeudeRand = "#111111",
         autobahn = "#FBF7EC", autobahnRand = "#111111", hauptstrasse = "#FBF7EC", strasse = "#FBF7EC", strassenRand = "#111111",
         weg = "#111111", bahn = "#111111", grenze = "#111111", text = "#111111", textLeise = "#222222", textHalo = "#FBF7EC",
@@ -244,7 +247,7 @@ object Stil {
 
     /** TK25 der 1970er: Wald grün, Gewässer blau, Häuser rotbraun, Straßen rot/gelb mit schwarzem Rand. */
     val TK25_70 = HELL.copy(
-        name = "TK25 70er", route = "#8E24AA", land = "#FFFFFF", wasser = "#A8D4F0", wald = "#C6E2B3", gruen = "#DDEFD0", acker = "#FFFFFF",
+        name = "TK25 70er", route = "#8E24AA", land = "#FFFFFF", wasser = "#A8D4F0", wald = "#9FD07C", gruen = "#F1F8EA", acker = "#FFFFFF", wieseMuster = true,
         sand = "#F4EBC9", wohngebiet = "#F4E0D8", gewerbe = "#EAD7D6", gebaeude = "#A5523C", gebaeudeRand = "#6E2E1F",
         autobahn = "#D9232A", autobahnRand = "#000000", hauptstrasse = "#F7C948", strasse = "#FFFFFF", strassenRand = "#333333",
         weg = "#333333", bahn = "#000000", grenze = "#7A3E9D", text = "#111111", textLeise = "#222222", textHalo = "#FFFFFF",
@@ -262,7 +265,7 @@ object Stil {
 
     /** Autokarte (60er/70er): Autobahn blau, Bundesstraßen rot, Landstraßen gelb. */
     val AUTOKARTE = HELL.copy(
-        name = "Autokarte", route = "#8E24AA", land = "#FFFDF4", wasser = "#B7DDF5", wald = "#D8ECCB", gruen = "#E3F1D8", acker = "#FFFDF4",
+        name = "Autokarte", route = "#8E24AA", land = "#FFFDF4", wasser = "#B7DDF5", wald = "#DDEFD2", gruen = "#FBFAF0", acker = "#FFFDF4",
         wohngebiet = "#F6E7D2", gewerbe = "#EFDDD0", gebaeude = "#E4D2BE", gebaeudeRand = "#C7B29A",
         autobahn = "#2A62B8", autobahnRand = "#123E7A", hauptstrasse = "#E2332B", strasse = "#F6D23B", strassenRand = "#6B5A20",
         weg = "#9A8A6A", bahn = "#444444", grenze = "#7A3E9D", text = "#222222", textLeise = "#333333", textHalo = "#FFFFFF",
@@ -271,7 +274,7 @@ object Stil {
 
     /** Karte des Deutschen Reiches 1:100 000 (Reichsamt für Landesaufnahme, um 1930): Wald grün, Gewässer blau, Straßen braun/rot. */
     val REICHSAMT = HELL.copy(
-        name = "Reichsamt", route = "#7B1FA2", land = "#FAF6EA", wasser = "#BFDCEE", wald = "#CFE3B4", gruen = "#E2EDCF", acker = "#FAF6EA",
+        name = "Reichsamt", route = "#7B1FA2", land = "#FAF6EA", wasser = "#BFDCEE", wald = "#B3D392", gruen = "#FAF6EA", acker = "#FAF6EA", wieseMuster = true,
         sand = "#F2E8C8", wohngebiet = "#F0E2D6", gewerbe = "#EADCD2", gebaeude = "#4A3A32", gebaeudeRand = "#2A1E18",
         autobahn = "#C0392B", autobahnRand = "#3A2A20", hauptstrasse = "#D9A35A", strasse = "#FAF6EA", strassenRand = "#3A2A20",
         weg = "#3A2A20", bahn = "#111111", grenze = "#7A3E9D", text = "#111111", textLeise = "#2A2A2A", textHalo = "#FAF6EA",
@@ -280,7 +283,7 @@ object Stil {
 
     /** Reiseführer-Stadtplan um 1900 (Baedeker-Art): Pastell, Häuserblöcke rosa, Parks grün, Antiqua. */
     val REISEFUEHRER = HELL.copy(
-        name = "Reiseführer 1900", route = "#1F5FBF", land = "#FBF5E6", wasser = "#B9D9EE", wald = "#C9E2B0", gruen = "#D3E9BE", acker = "#FBF5E6",
+        name = "Reiseführer 1900", route = "#1F5FBF", land = "#FBF5E6", wasser = "#B9D9EE", wald = "#A9CF8C", gruen = "#FBF5E6", park = "#9CCB7E", acker = "#FBF5E6",
         sand = "#F2E8C8", wohngebiet = "#F3D7CF", gewerbe = "#EFD3CB", gebaeude = "#E3A9A0", gebaeudeRand = "#8A4A40",
         autobahn = "#FBF5E6", autobahnRand = "#5A4A40", hauptstrasse = "#FFFFFF", strasse = "#FFFFFF", strassenRand = "#7A6A60",
         weg = "#7A6A60", bahn = "#222222", grenze = "#7A3E9D", text = "#2A1E18", textLeise = "#3A2E28", textHalo = "#FBF5E6",
@@ -325,10 +328,11 @@ object Stil {
         ebene("landbedeckung-sand", "fill", "landcover", klasse("sand", "beach"),
             JSONObject().put("fill-color", f.sand))
         ebene("landbedeckung-gruen", "fill", "landcover", klasse("grass", "wetland"),
-            JSONObject().put("fill-color", f.gruen))
+            JSONObject().put("fill-color", f.gruen).apply { if (Muster.wieseMuster(f)) put("fill-pattern", Muster.WIESE) })
         ebene("landbedeckung-wald", "fill", "landcover", klasse("wood"),
-            JSONObject().put("fill-color", f.wald).apply { if (f.waldMuster) put("fill-pattern", Muster.BAEUME) })
-        ebene("park", "fill", "park", null, JSONObject().put("fill-color", f.gruen))
+            JSONObject().put("fill-color", f.wald).apply { if (Muster.waldMuster(f)) put("fill-pattern", Muster.WALD) })
+        ebene("park", "fill", "park", null, JSONObject().put("fill-color", f.park ?: f.gruen)
+            .apply { if (Muster.parkMuster(f)) put("fill-pattern", Muster.PARK) })
         ebene("wasser", "fill", "water", null, JSONObject().put("fill-color", f.wasser)
             .apply { if (f.wasserSchraffur) put("fill-pattern", Muster.SCHRAFFUR) })
         f.uferLinie?.let {
