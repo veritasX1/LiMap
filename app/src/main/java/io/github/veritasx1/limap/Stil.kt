@@ -167,7 +167,8 @@ object Stil {
     /** „Nacht“: sehr dunkel, rot-gedämpft für dunkel angepasste Augen (1199a10a). */
     val NACHT = DUNKEL.copy(
         name = "Nacht", route = "#3FA7D6", land = "#0A0505", wasser = "#140808", wald = "#120707", gruen = "#120707", acker = "#0C0606",
-        sand = "#100707", wohngebiet = "#0E0606", gewerbe = "#0F0707", gebaeude = "#1A0A0A", gebaeudeRand = "#220C0C",
+        // Gebäude heller gegen den Grund, geneigt sonst kaum zu unterscheiden (Michelle 0.1.38)
+        sand = "#100707", wohngebiet = "#0E0606", gewerbe = "#0F0707", gebaeude = "#2C1210", gebaeudeRand = "#4A1C18",
         autobahn = "#5A1A14", autobahnRand = "#3A100C", hauptstrasse = "#3A1410", strasse = "#2A0E0B", strassenRand = "#1A0909",
         weg = "#2A0E0B", bahn = "#2E100C", grenze = "#3A1410", text = "#B8443A", textLeise = "#7A2C26",
         textHalo = "#0A0505", wasserText = "#7A2C26", dunkleBedienung = true,

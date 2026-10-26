@@ -97,12 +97,29 @@ class MainActivity : ComponentActivity() {
         // Fest „offline“: MapLibre fragt dann nie den Netzstatus ab (ACCESS_NETWORK_STATE entfernt)
         MapLibre.setConnected(false)
         sprung.value = kameraAus(intent)
-        setContent { LiMapOberflaeche(sprung) }
+        messen.value = messschalter(intent, messen.value)
+        setContent { LiMapOberflaeche(sprung, messen) }
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         sprung.value = kameraAus(intent)
+        messen.value = messschalter(intent, messen.value)
+    }
+
+    /**
+     * Messschalter für Michelles Tempo-Eingrenzung (0.1.39), auch im Release: `--ez overlay false` (Papierlage),
+     * `--ez signaturen false` (Baum, Büschel, Schraffur, Acker), `--ez schrift false` (Noto statt historischer Schriften).
+     */
+    private val messen = androidx.compose.runtime.mutableStateOf(Messschalter())
+
+    private fun messschalter(i: android.content.Intent?, alt: Messschalter): Messschalter {
+        if (i == null) return alt
+        return Messschalter(
+            overlay = i.getBooleanExtra("overlay", alt.overlay),
+            signaturen = i.getBooleanExtra("signaturen", alt.signaturen),
+            schrift = i.getBooleanExtra("schrift", alt.schrift),
+        ).also { android.util.Log.d("LiMapMessen", "$it") }
     }
 
     /** Ziel aus dem Aufruf, für Tests (Michelle 0.1.34): `am start … --ef lat 54.3 --ef lon 10.1 --ef zoom 8`. */
@@ -121,7 +138,7 @@ class MainActivity : ComponentActivity() {
 fun kartenDatei(context: android.content.Context) = File(context.getExternalFilesDir(null), "karten/sh.pmtiles")
 
 @Composable
-private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?>) {
+private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?>, messen: androidx.compose.runtime.State<Messschalter>) {
     val context = LocalContext.current
     val systemDunkel = isSystemInDarkTheme()
     val datei = remember { kartenDatei(context) }
@@ -160,10 +177,11 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
 
     androidx.compose.runtime.CompositionLocalProvider(LocalKraeftigesGlas provides modus.farben(systemDunkel).kraeftigesGlas) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val farbenJetzt = modus.farben(systemDunkel)
+        val farbenJetzt = messen.value.anwenden(modus.farben(systemDunkel))
         KartenAnsicht(
             kamera,
-            Modifier.fillMaxSize().liGlasQuelle(glas).papier(papier, farbenJetzt.papier || farbenJetzt.papierUeber),
+            Modifier.fillMaxSize().liGlasQuelle(glas)
+                .papier(papier, messen.value.overlay && (farbenJetzt.papier || farbenJetzt.papierUeber)),
         ) { karte = it }
 
         // Statusleiste auf Glas statt mitten in der Beschriftung (c40e0725): Leistenhöhe plus 6 dp
@@ -205,9 +223,9 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
             }
         }
 
-        LaunchedEffect(karte, dunkel, modus) {
+        LaunchedEffect(karte, dunkel, modus, messen.value) {
             val k = karte ?: return@LaunchedEffect
-            val farben = modus.farben(systemDunkel)
+            val farben = messen.value.anwenden(modus.farben(systemDunkel))
             k.setStyle(Muster.mitBildern(Style.Builder().fromJson(Stil.json(farben, datei.absolutePath)), farben, dichte.density)) { geladen ->
                 stil = geladen
                 // War der Standort schon erlaubt, gleich anzeigen (ohne Kamera zu bewegen)
@@ -432,6 +450,17 @@ val GLAS_FROST = 0.dp
  * Tönung aller Glasflächen über der Karte: heller bzw. dunkler als „normal“ aus dem Glasvergleich (0x66FFFFFF /
  * 0x38000000), damit Namen darunter nur blass durchscheinen (c40e0725, Olaf 26.10.).
  */
+/** Messschalter (nur zum Eingrenzen von Kosten, Standard: alles an). */
+data class Messschalter(val overlay: Boolean = true, val signaturen: Boolean = true, val schrift: Boolean = true) {
+    fun anwenden(f: Farbsatz): Farbsatz = f.copy(
+        waldMuster = f.waldMuster && signaturen, wieseMuster = f.wieseMuster && signaturen,
+        wasserSchraffur = f.wasserSchraffur && signaturen, ackerStreifen = f.ackerStreifen && signaturen,
+        parkBaumschlag = f.parkBaumschlag && signaturen,
+        schriftOrt = if (schrift) f.schriftOrt else null, schriftStadt = if (schrift) f.schriftStadt else null,
+        schriftKursiv = if (schrift) f.schriftKursiv else null,
+    )
+}
+
 /** Fester Kartenpunkt, an dem das Papier „klebt“. */
 private val PAPIER_ANKER = LatLng(54.0, 10.0)
 
