@@ -12,3 +12,5 @@ app/.cxx/
 *.osm.pbf
 werkzeuge/
 daten/
+# Planetiler-Arbeitsordner
+data/
