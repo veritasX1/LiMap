@@ -116,6 +116,7 @@ object Kartenmodi {
             Kartenmodus("schwarzplan", "Schwarzplan", Stil.SCHWARZPLAN, Stil.SCHWARZPLAN_DUNKEL),
             Kartenmodus("nacht", "Nacht", Stil.NACHT, Stil.NACHT),
             Kartenmodus("kontrast", "Kontrast", Stil.KONTRAST, Stil.KONTRAST_DUNKEL),
+            Kartenmodus("kataster", "Katasterplan", Stil.KATASTER, Stil.KATASTER),
             folgt("rad", "Rad"), folgt("wandern", "Wandern"), folgt("bahn", "Eisenbahn"),
             folgt("gelaende", "Gelände"), folgt("ski", "Reiten & Co."),
         )),
@@ -329,7 +330,7 @@ private fun Vorschauen(kartenDatei: String, kamera: CameraPosition, dunkel: Bool
             MapSnapshotter(
                 context,
                 MapSnapshotter.Options(KACHEL.value.toInt(), KACHEL.value.toInt())
-                    .withStyleJson(Stil.json(farben, kartenDatei, zusatzDatei(kartenDatei)))
+                    .withStyleJson(Stil.json(farben, kartenDatei, zusatzDatei(kartenDatei), katasterDatei(kartenDatei)))
                     .withCameraPosition(flach)
                     .withPixelRatio(dichte)
                     .apply { showLogo = false; showAttribution = false },

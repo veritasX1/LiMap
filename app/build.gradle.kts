@@ -12,8 +12,8 @@ android {
         // LiMaterial (Glas, Fensterunschärfe) braucht Android 12
         minSdk = 31
         targetSdk = 36
-        versionCode = 50
-        versionName = "0.1.49"
+        versionCode = 51
+        versionName = "0.1.50"
         // MapLibre bringt alle vier ABIs mit; Telefon und Emulator reichen
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }

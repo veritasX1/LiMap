@@ -97,6 +97,8 @@ data class Farbsatz(
     val tiefenFarben: List<String>? = null,
     /** Tiefenlinien und Lotungen (Farbe), Seezeichen zeichnen, „nicht zur Navigation“ zeigen. */
     val tiefenLinie: String? = null,
+    /** Flurstücksgrenzen und -nummern aus sh-kataster.pmtiles (ALKIS, 75b35de4). */
+    val kataster: Boolean = false,
     /** Trockenfallende Flächen (Watt), INT 1 grün. */
     val wattFarbe: String? = null,
     val lotung: String? = null,
@@ -135,9 +137,11 @@ object Stil {
 
     /** ODbL (OpenStreetMap) und CC BY 4.0 (OpenMapTiles-Schema) verlangen eine sichtbare Nennung. */
     const val NAMENSNENNUNG = "© OpenMapTiles © OpenStreetMap"
+    const val KATASTER_NENNUNG = "Flurstücke © GeoBasis-DE/LVermGeo SH/CC BY 4.0"
 
     /** Namensnennung je Stil: Tiefen nennen BSH und EMODnet; Seekarten tragen „nicht zur Navigation“ (69d8fe79). */
-    fun nennung(f: Farbsatz, zusatz: Boolean): String {
+    fun nennung(f: Farbsatz, zusatz: Boolean, kataster: Boolean = false): String {
+        if (f.kataster && kataster) return "$NAMENSNENNUNG · $KATASTER_NENNUNG"
         if (!zusatz || (f.tiefenFarben == null && !f.uferstaffel)) return NAMENSNENNUNG
         return "$NAMENSNENNUNG · Tiefen © BSH, EMODnet" + if (f.nichtZurNavigation) " · nicht zur Navigation" else ""
     }
@@ -364,6 +368,18 @@ object Stil {
         tiefenLinie = "#6A8A9A", wattFarbe = "#83B295", lotung = "#3A4A55", seezeichen = true, nichtZurNavigation = true,
     )
 
+    /**
+     * Katasterplan (75b35de4) nach der Liegenschaftskarte: weißer Grund, Gebäude grau mit kräftigem Rand,
+     * Flurstücksgrenzen schwarz mit Nummern ab z14, Straßen ohne Füllfarbe, Gewässer hellblau. Ohne Eigentümer.
+     */
+    val KATASTER = HELL.copy(
+        name = "Katasterplan", land = "#FFFFFF", wasser = "#D6ECF5", wald = "#F3F7EF", gruen = "#F5F8F0", park = "#F5F8F0",
+        acker = "#FFFFFF", sand = "#FAF6EA", wohngebiet = "#FFFFFF", gewerbe = "#FFFFFF", gebaeude = "#D2D2D2", gebaeudeRand = "#4A4A4A",
+        autobahn = "#FFFFFF", autobahnRand = "#9A9A9A", hauptstrasse = "#FFFFFF", strasse = "#FFFFFF", strassenRand = "#B4B4B4",
+        weg = "#C8C8C8", bahn = "#7A7A7A", grenze = "#7A7A7A", text = "#1A1A1A", textLeise = "#4A4A4A", textHalo = "#FFFFFF",
+        wasserText = "#2A6A9A", kataster = true,
+    )
+
     /** Kamera und Kacheln auf die Testregion Schleswig-Holstein begrenzt (Olaf 26.10.). */
     const val SUED = 53.35
     const val NORD = 55.10
@@ -372,7 +388,7 @@ object Stil {
 
     /** Stil-JSON für Kacheln im OpenMapTiles-Schema (Planetiler) aus [pmtiles] (Dateipfad). */
     /** [zusatz] = Pfad zu sh-zusatz.pmtiles (Seezeichen, Tiefen, Routen …), null wenn nicht vorhanden. */
-    fun json(f: Farbsatz, pmtiles: String, zusatz: String? = null): String {
+    fun json(f: Farbsatz, pmtiles: String, zusatz: String? = null, kataster: String? = null): String {
         val quelle = JSONObject()
             .put("type", "vector")
             .put("url", "pmtiles://file://$pmtiles")
@@ -381,6 +397,9 @@ object Stil {
         val quellen = JSONObject().put("omt", quelle)
         if (zusatz != null) quellen.put("zusatz", JSONObject().put("type", "vector").put("url", "pmtiles://file://$zusatz")
             .put("attribution", "Tiefen: BSH (DL-DE-BY-2.0, Daten geändert), EMODnet (CC BY 4.0)"))
+        val katasterDa = f.kataster && kataster != null
+        if (katasterDa) quellen.put("kataster", JSONObject().put("type", "vector").put("url", "pmtiles://file://$kataster")
+            .put("attribution", KATASTER_NENNUNG))
         fun zusatzEbene(id: String, typ: String, schicht: String, paint: JSONObject, layout: JSONObject? = null, minzoom: Int? = null, filter: Any? = null) {
             if (zusatz == null) return
             val e = JSONObject().put("id", id).put("type", typ).put("source", "zusatz").put("source-layer", schicht).put("paint", paint)
@@ -503,6 +522,18 @@ object Stil {
 
 
         // Beschriftung: Glyphen liegen in assets/schrift (Noto Sans, OFL), nichts aus dem Netz
+        // Flurstücke über den Straßen (Straßen sind im Kataster selbst Flurstücke), Nummern unter den Ortsnamen
+        if (katasterDa) {
+            fun katasterEbene(id: String, typ: String, schicht: String, paint: JSONObject, layout: JSONObject? = null) =
+                ebenen.put(JSONObject().put("id", id).put("type", typ).put("source", "kataster").put("source-layer", schicht)
+                    .put("minzoom", 14).put("paint", paint).apply { if (layout != null) put("layout", layout) })
+            katasterEbene("flurstuecke", "line", "flurstuecke", JSONObject().put("line-color", "#1A1A1A")
+                .put("line-width", zoomLinear(14 to 0.4, 18 to 1.2)).put("line-opacity", zoomLinear(14 to 0.5, 15 to 1.0)))
+            katasterEbene("flurnummern", "symbol", "flurnummern", JSONObject().put("text-color", "#1A1A1A")
+                .put("text-halo-color", f.land).put("text-halo-width", 1.0),
+                JSONObject().put("text-field", JSONArray().put("get").put("nummer")).put("text-font", JSONArray().put("Noto Sans Regular"))
+                    .put("text-size", zoomLinear(15 to 9.0, 18 to 13.0)))
+        }
         if (f.beschriftung) beschriften(f, ::ebene)
 
         return JSONObject()
