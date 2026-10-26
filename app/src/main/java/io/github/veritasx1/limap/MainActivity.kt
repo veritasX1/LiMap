@@ -49,6 +49,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -133,7 +135,8 @@ private fun LiMapOberflaeche() {
         // Knopfstapel rechts oben, unterhalb von Statusleiste und Kameraloch
         Column(
             Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.End))
-                .padding(top = 8.dp, end = 16.dp),
+                // HIG/Kit 27: 16 dp Rand zur Glasleiste oben (Leiste = Statusleiste + 6 dp) und zum rechten Rand (0c9698bb)
+                .padding(top = 6.dp + 16.dp, end = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             StandortKnopf(karte, stil, dunkel, glas)
@@ -250,6 +253,9 @@ val GLAS_FROST = 0.dp
  */
 fun glasToenung(dunkel: Boolean): Int = if (dunkel) 0x5C000000 else 0x8CFFFFFF.toInt()
 
+/** Breiter als das Randband der Linse, damit es außerhalb des Bildschirms liegt. */
+private val STATUSGLAS_UEBERSTAND = 24.dp
+
 /** Glasstreifen hinter der Statusleiste, Höhe der Leiste plus 6 dp, unten ohne Rundung (Fläche bis zum Rand). */
 @Composable
 private fun StatusleistenGlas(glas: LiGlasQuelle, toenung: Int, dunkel: Boolean, modifier: Modifier) {
@@ -258,6 +264,13 @@ private fun StatusleistenGlas(glas: LiGlasQuelle, toenung: Int, dunkel: Boolean,
         modifier
             .fillMaxWidth()
             .height(hoehe)
+            // Links, rechts und oben ragt das Glas über den Bildschirm hinaus, damit Lichtkante und Randbrechung
+            // nur an der freien Unterkante zur Karte zu sehen sind, nicht als Rahmen am Bildschirmrand (c40e0725)
+            .layout { messbar, grenzen ->
+                val ueber = STATUSGLAS_UEBERSTAND.roundToPx()
+                val p = messbar.measure(Constraints.fixed(grenzen.maxWidth + 2 * ueber, grenzen.maxHeight + ueber))
+                layout(grenzen.maxWidth, grenzen.maxHeight) { p.place(-ueber, -ueber) }
+            }
             // Rounded-Umriss mit Ecke 0, damit liGlasFlaeche eine rechteckige Linse rechnet (Rectangle → halbe Höhe)
             .liGlasFlaeche(glas, RoundedCornerShape(0.dp, 0.dp, 0.1.dp, 0.1.dp), LiGlas.REGULAR, toenung, dunkel, frost = GLAS_FROST)
     )
