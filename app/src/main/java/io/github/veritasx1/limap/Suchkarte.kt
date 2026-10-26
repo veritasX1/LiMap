@@ -94,6 +94,8 @@ enum class Stufe(val name_: String) { FLACH("flach"), MITTEL("mittel"), GROSS("g
 @Stable
 class SuchkartenZustand(stufe: Stufe) {
     var stufe by androidx.compose.runtime.mutableStateOf(stufe)
+    /** Gewählter Treffer: Die Karte zeigt dann die Ortskarte statt der Suche (c59661d7, Grundform). */
+    var gewaehlt by androidx.compose.runtime.mutableStateOf<Treffer?>(null)
     /** Eingegebener Suchtext. */
     var anfrage by androidx.compose.runtime.mutableStateOf("")
     internal val hoehe = Animatable(0f)
@@ -157,7 +159,8 @@ fun Suchkarte(
     glas: LiGlasQuelle,
     suche: Suche,
     nahe: () -> Pair<Double, Double>?,
-    waehlen: (Treffer) -> Unit,
+    /** Treffer gewählt; [untenFrei] = Höhe der Ortskarte, damit die Kamera den Ort darüber mittig setzt. */
+    waehlen: (Treffer, Dp) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val dichte = LocalDensity.current
@@ -263,6 +266,14 @@ fun Suchkarte(
                     .background(grabberFarbe, RoundedCornerShape(GRABBER_H / 2))
             )
         }
+        val gewaehlt = zustand.gewaehlt
+        if (gewaehlt != null) {
+            OrtskarteInhalt(gewaehlt, nahe(), dunkel, glas) {
+                zustand.gewaehlt = null
+                einrasten(Stufe.FLACH)
+            }
+            return@Column
+        }
         // Flach: Feld mittig im Rest der Leiste; ab mittel oben unter dem Grabber
         val rest = FLACH_HOEHE - (grabberOben + GRABBER_H + 3.dp) - feld
         Box(Modifier.height(mische(rest / 2, 6.dp, t)))
@@ -338,7 +349,7 @@ fun Suchkarte(
         var treffer by remember { mutableStateOf<List<Treffer>>(emptyList()) }
         LaunchedEffect(zustand.anfrage) {
             if (zustand.anfrage.isBlank()) { treffer = emptyList(); return@LaunchedEffect }
-            delay(120) // beim schnellen Tippen nicht jede Taste suchen
+            delay(50) // beim schnellen Tippen nicht jede Taste suchen
             val ort = nahe()
             treffer = withContext(Dispatchers.IO) { suche.suchen(zustand.anfrage, ort) }
         }
@@ -366,9 +377,12 @@ fun Suchkarte(
                         Modifier
                             .fillMaxWidth()
                             .clickable {
+                                // Wie Apple: Ortskarte statt Suchtext, Karte auf mittel, Ort darüber mittig
                                 fokusVerwalter.clearFocus()
-                                waehlen(t)
-                                einrasten(Stufe.FLACH)
+                                zustand.anfrage = ""
+                                zustand.gewaehlt = t
+                                einrasten(Stufe.MITTEL)
+                                waehlen(t, with(dichte) { mittelPx.toDp() } + blattUnten)
                             }
                             .padding(horizontal = 20.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -416,6 +430,47 @@ private fun TrefferSymbol(t: Treffer, dunkel: Boolean) {
                 drawLine(Color.White, Offset(size.width * 0.3f, 0f), Offset(size.width * 0.1f, size.height), 2.dp.toPx())
                 drawLine(Color.White, Offset(size.width * 0.7f, 0f), Offset(size.width * 0.9f, size.height), 2.dp.toPx())
             } else drawCircle(Color.White, size.minDimension / 2.6f)
+        }
+    }
+}
+
+/** Grundform der Ortskarte (c59661d7): Name, Art · Ort, Koordinaten, Entfernung; ✕ schließt. Details folgen. */
+@Composable
+private fun OrtskarteInhalt(t: Treffer, nahe: Pair<Double, Double>?, dunkel: Boolean, glas: LiGlasQuelle, schliessen: () -> Unit) {
+    val text = Color(if (dunkel) 0xFFFFFFFF else 0xFF000000)
+    val grau = Color(if (dunkel) 0xFF98989F else 0xFF6E6E73)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+        Row(verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f).padding(top = 4.dp)) {
+                BasicText(t.name, style = TextStyle(color = text, fontSize = 26.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold))
+                BasicText(t.unterzeile, Modifier.padding(top = 2.dp), style = TextStyle(color = grau, fontSize = 15.sp))
+            }
+            Box(
+                Modifier
+                    .padding(start = 8.dp)
+                    .size(SCHLIESSEN)
+                    .liGlasFlaeche(glas, CircleShape, LiGlas.KLEIN, glasToenung(dunkel), dunkel, frost = GLAS_FROST)
+                    .liDruecken(CircleShape)
+                    .semantics { contentDescription = "Ortskarte schließen" }
+                    .clickable(onClick = schliessen),
+                contentAlignment = Alignment.Center,
+            ) {
+                val farbe = Color(if (dunkel) 0xFFEBEBF5 else 0xFF3C3C43)
+                Canvas(Modifier.size(14.dp)) {
+                    val b = 2.dp.toPx()
+                    drawLine(farbe, Offset(0f, 0f), Offset(size.width, size.height), b, StrokeCap.Round)
+                    drawLine(farbe, Offset(size.width, 0f), Offset(0f, size.height), b, StrokeCap.Round)
+                }
+            }
+        }
+        val breite = "%.5f° %s".format(kotlin.math.abs(t.lat), if (t.lat >= 0) "N" else "S").replace('.', ',')
+        val laenge = "%.5f° %s".format(kotlin.math.abs(t.lon), if (t.lon >= 0) "O" else "W").replace('.', ',')
+        BasicText("Koordinaten", Modifier.padding(top = 20.dp), style = TextStyle(color = grau, fontSize = 13.sp))
+        BasicText("$breite, $laenge", style = TextStyle(color = text, fontSize = 17.sp))
+        if (nahe != null) {
+            val km = Suche.abstandKm(nahe.first, nahe.second, t.lat, t.lon)
+            BasicText("Entfernung", Modifier.padding(top = 12.dp), style = TextStyle(color = grau, fontSize = 13.sp))
+            BasicText(if (km < 1) "${(km * 1000).toInt()} m" else "%.1f km".format(km).replace('.', ','), style = TextStyle(color = text, fontSize = 17.sp))
         }
     }
 }

@@ -123,8 +123,8 @@ private fun LiMapOberflaeche() {
     var zoom by remember { mutableStateOf(kamera[2]) }
 
     val suche = rememberSuchkartenZustand()
+    val dichte = androidx.compose.ui.platform.LocalDensity.current
     val suchIndex = remember { Suche(context) }
-    var auswahl by remember { mutableStateOf<Treffer?>(null) }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         KartenAnsicht(kamera, Modifier.fillMaxSize().liGlasQuelle(glas)) { karte = it }
@@ -133,7 +133,16 @@ private fun LiMapOberflaeche() {
         StatusleistenGlas(glas, toenung, dunkel, Modifier.align(Alignment.TopCenter))
 
         // Gewählter Suchtreffer als roter Punkt (Ortskarte folgt mit c59661d7); nach jedem Stilwechsel neu
-        LaunchedEffect(stil, auswahl) { stil?.let { Auswahl.zeigen(it, auswahl) } }
+        LaunchedEffect(stil, suche.gewaehlt) { stil?.let { Auswahl.zeigen(context, it, suche.gewaehlt) } }
+        // Ortskarte zu: Kamera-Polster unten wieder weg, sonst bleibt die Kartenmitte verschoben
+        LaunchedEffect(suche.gewaehlt) {
+            val k = karte ?: return@LaunchedEffect
+            if (suche.gewaehlt == null && k.cameraPosition.padding?.any { it != 0.0 } == true) {
+                k.animateCamera(
+                    CameraUpdateFactory.newCameraPosition(CameraPosition.Builder(k.cameraPosition).padding(0.0, 0.0, 0.0, 0.0).build()), 300,
+                )
+            }
+        }
 
         LaunchedEffect(karte, dunkel, modus) {
             val k = karte ?: return@LaunchedEffect
@@ -217,9 +226,15 @@ private fun LiMapOberflaeche() {
             suche, gesamt = maxHeight, oben = oben, unten = unten, quer = quer, dunkel = dunkel, glas = glas,
             suche = suchIndex,
             nahe = { karte?.cameraPosition?.target?.let { it.latitude to it.longitude } },
-            waehlen = { t ->
-                auswahl = t
-                karte?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(t.lat, t.lon), t.zoom), 900)
+            waehlen = { t, untenFrei ->
+                // Ort mittig im freien Teil über der Ortskarte (Kamera-Polster unten = Kartenhöhe)
+                val polster = with(dichte) { untenFrei.toPx() }.toDouble()
+                karte?.animateCamera(
+                    CameraUpdateFactory.newCameraPosition(
+                        CameraPosition.Builder().target(LatLng(t.lat, t.lon)).zoom(t.zoom).padding(0.0, 0.0, 0.0, polster).build()
+                    ),
+                    900,
+                )
             },
             // Unterer Abstand regelt die Suchkarte selbst (flach über, ab mittel auf der Gestenleiste wie iPhone)
             modifier = Modifier.align(if (quer) Alignment.BottomStart else Alignment.BottomCenter)

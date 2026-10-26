@@ -65,10 +65,12 @@ def main(ein, aus):
 
     db = sqlite3.connect(aus)
     db.executescript("""
-        DROP TABLE IF EXISTS treffer; DROP TABLE IF EXISTS suche;
+        DROP TABLE IF EXISTS treffer; DROP TABLE IF EXISTS suche; DROP TABLE IF EXISTS suche_kurz;
         CREATE TABLE treffer(id INTEGER PRIMARY KEY, art TEXT, name TEXT, zusatz TEXT, ort TEXT,
                              lat REAL, lon REAL, rang INTEGER);
         CREATE VIRTUAL TABLE suche USING fts4(name, ort, tokenize=unicode61 "remove_diacritics=2", prefix="2,3");
+        -- Für 1–2 Zeichen: nur Orte ab Weiler, damit „k“ nicht Hunderttausende Treffer sortiert (0.1.19: 450 ms)
+        CREATE VIRTUAL TABLE suche_kurz USING fts4(name, tokenize=unicode61 "remove_diacritics=2", prefix="1,2");
     """)
     for i, (art, name, zusatz, lat, lon) in enumerate(rest, 1):
         if art == "ort":
@@ -83,7 +85,10 @@ def main(ein, aus):
                 ort = naechster_ort(lat, lon)
         db.execute("INSERT INTO treffer VALUES (?,?,?,?,?,?,?,?)", (i, art, name, zusatz, ort, lat, lon, rang))
         db.execute("INSERT INTO suche(docid, name, ort) VALUES (?,?,?)", (i, name, ort))
+        if art == "ort" and rang >= 40:
+            db.execute("INSERT INTO suche_kurz(docid, name) VALUES (?,?)", (i, name))
     db.execute("INSERT INTO suche(suche) VALUES('optimize')")
+    db.execute("INSERT INTO suche_kurz(suche_kurz) VALUES('optimize')")
     db.commit()
     db.execute("VACUUM")
     print(len(rest), "Treffer")

@@ -88,10 +88,13 @@ class Suche(context: Context) {
         val woerter = anfrage.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
         if (woerter.isEmpty()) return emptyList()
         val ausdruck = woerter.joinToString(" ") { "$it*" }
+        // Bei 1–2 Zeichen nur die kleine Ortstabelle (sonst sortiert „k*“ Hunderttausende Zeilen, 450 ms)
+        val kurz = woerter.sumOf { it.length } <= 2 && kurzVorhanden(d)
+        val tabelle = if (kurz) "suche_kurz" else "suche"
         val liste = ArrayList<Treffer>()
         d.rawQuery(
-            "SELECT t.art, t.name, t.zusatz, t.ort, t.lat, t.lon, t.rang FROM suche s JOIN treffer t ON t.id = s.docid " +
-                "WHERE suche MATCH ? ORDER BY t.rang DESC LIMIT 400",
+            "SELECT t.art, t.name, t.zusatz, t.ort, t.lat, t.lon, t.rang FROM $tabelle s JOIN treffer t ON t.id = s.docid " +
+                "WHERE $tabelle MATCH ? ORDER BY t.rang DESC LIMIT 400",
             arrayOf(ausdruck),
         ).use { c ->
             while (c.moveToNext()) liste += Treffer(
@@ -105,6 +108,11 @@ class Suche(context: Context) {
                 .thenBy { t -> nahe?.let { abstandKm(it.first, it.second, t.lat, t.lon) } ?: 0.0 }
         ).take(anzahl)
     }
+
+    private var kurzTabelle: Boolean? = null
+    private fun kurzVorhanden(d: SQLiteDatabase): Boolean = kurzTabelle ?: d.rawQuery(
+        "SELECT 1 FROM sqlite_master WHERE name = 'suche_kurz'", null,
+    ).use { it.moveToFirst() }.also { kurzTabelle = it }
 
     companion object {
         fun abstandKm(a: Double, b: Double, c: Double, d: Double): Double {
