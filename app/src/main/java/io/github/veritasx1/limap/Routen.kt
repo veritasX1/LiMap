@@ -18,6 +18,13 @@
 package io.github.veritasx1.limap
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -69,23 +76,43 @@ import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 
-/**
- * Zustand der Routenplanung (f7bec9d9). Aktiv, solange [ziel] gesetzt ist; die Ortskarte zeigt dann die Routenkarte.
- * Gerechnet wird in MainActivity (Kacheln, Standort), hier liegen nur Ergebnis und Auswahl.
- */
-/** Startpunkt einer Route: eigener Standort oder ein gewählter Ort (Apple: „Von“ ist frei wählbar). */
+/** Wegpunkt einer Route: eigener Standort oder ein gewählter Ort (Apple: „Von“ ist frei wählbar). */
 data class Startpunkt(val name: String, val lat: Double, val lon: Double, val standort: Boolean = false)
 
+/** Was die Suchkarte gerade für die Route sucht. */
+enum class Wahl { START, STOPP }
+
+/** Zeitplan wie Apple („Jetzt“, „Abfahrt um“, „Ankunft bis“) – geschätzt ohne Verkehrslage (Olaf 26.10.). */
+enum class Zeitplan(val name_: String) { JETZT("Jetzt"), ABFAHRT("Abfahrt um"), ANKUNFT("Ankunft bis") }
+
+/** Minuten seit Mitternacht → „14:05“ (über Mitternacht hinaus umgebrochen). */
+fun uhr(minuten: Int): String = ((minuten % 1440 + 1440) % 1440).let { "%02d:%02d".format(it / 60, it % 60) }
+
+/** Höchstzahl der Stopps zwischen Start und Ziel (Apple: 14, 31ce4f18). */
+const val MAX_STOPPS = 14
+
+/**
+ * Zustand der Routenplanung (f7bec9d9, Stopps 31ce4f18). Aktiv, solange [ziel] gesetzt ist; die Ortskarte zeigt
+ * dann die Routenkarte. Gerechnet wird in MainActivity (Kacheln, Standort), hier liegen nur Wegpunkte und Ergebnis.
+ */
 @Stable
 class RoutenZustand {
+    /** Ortskarte, aus der die Route geöffnet wurde (Ziel, solange nicht getauscht oder umsortiert). */
     var ziel by mutableStateOf<Treffer?>(null)
     /**
      * Start, beim Öffnen der Route festgehalten (Michelle 0.1.52: mit der Kartenmitte wanderte er bei jeder
      * Neuberechnung Richtung Ziel). null = kein Standort, der Start muss gewählt werden.
      */
     var start by mutableStateOf<Startpunkt?>(null)
-    /** Die Suchkarte sucht gerade einen Start statt eines Ziels. */
-    var startWahl by mutableStateOf(false)
+    /** Stopps zwischen Start und Ziel, in Fahrtreihenfolge. */
+    var stopps by mutableStateOf<List<Startpunkt>>(emptyList())
+    /** Ziel nach Tauschen/Umsortieren; null = der Ort der Ortskarte. */
+    var zielUeber by mutableStateOf<Startpunkt?>(null)
+    /** Die Suchkarte sucht gerade einen Wegpunkt statt eines Ziels. */
+    var wahl by mutableStateOf<Wahl?>(null)
+    var startWahl: Boolean
+        get() = wahl != null
+        set(v) { wahl = if (v) Wahl.START else null }
     var mittel by mutableStateOf(Verkehrsmittel.AUTO)
     var routen by mutableStateOf<List<Route>>(emptyList())
     var gewaehlt by mutableIntStateOf(0)
@@ -96,8 +123,55 @@ class RoutenZustand {
     var meiden by mutableStateOf<Set<Meiden>>(emptySet())
     /** Wegbeschreibung der gewählten Route aufgeklappt. */
     var schritte by mutableStateOf(false)
+    var zeitplan by mutableStateOf(Zeitplan.JETZT)
+    /** Uhrzeit für „Abfahrt um“/„Ankunft bis“ (Minuten seit Mitternacht, heute). */
+    var uhrzeit by mutableIntStateOf(java.time.LocalTime.now().let { it.hour * 60 + it.minute })
 
-    fun beenden() { ziel = null; start = null; startWahl = false; routen = emptyList(); gewaehlt = 0; schritte = false }
+    val zielpunkt: Startpunkt? get() = zielUeber ?: ziel?.let { Startpunkt(it.name, it.lat, it.lon) }
+
+    /** Alle Wegpunkte in Fahrtreihenfolge, null wenn Start oder Ziel fehlt. */
+    val wegpunkte: List<Startpunkt>? get() {
+        val s = start ?: return null
+        val z = zielpunkt ?: return null
+        return listOf(s) + stopps + z
+    }
+
+    /** Neue Reihenfolge aller Wegpunkte (Ziehen, Tauschen): erster = Start, letzter = Ziel. */
+    fun ordnen(neu: List<Startpunkt>) {
+        if (neu.size < 2) return
+        start = neu.first(); stopps = neu.subList(1, neu.size - 1).toList(); zielUeber = neu.last()
+        gewaehlt = 0; schritte = false
+    }
+
+    /** Start und Ziel tauschen, Stopps rückwärts (Apple ⇅). */
+    fun tauschen() { wegpunkte?.let { ordnen(it.reversed()) } }
+
+    /** Gewählten Treffer der Suche übernehmen: als Start oder als neuen Stopp vor dem Ziel. */
+    fun uebernehmen(p: Startpunkt) {
+        when (wahl) {
+            Wahl.START -> start = p
+            Wahl.STOPP -> if (stopps.size < MAX_STOPPS) stopps = stopps + p
+            null -> return
+        }
+        wahl = null; gewaehlt = 0; schritte = false
+    }
+
+    /** Uhrzeit der Abfahrt in Minuten seit Mitternacht für eine Fahrt von [sekunden]. */
+    fun abfahrt(sekunden: Double): Int = when (zeitplan) {
+        Zeitplan.JETZT -> java.time.LocalTime.now().let { it.hour * 60 + it.minute }
+        Zeitplan.ABFAHRT -> uhrzeit
+        Zeitplan.ANKUNFT -> uhrzeit - Math.round(sekunden / 60).toInt()
+    }
+
+    /** „Ankunft 14:32“ bzw. bei „Ankunft bis“ „Abfahrt 13:20“ (Apple). */
+    fun zeitHinweis(sekunden: Double): String =
+        if (zeitplan == Zeitplan.ANKUNFT) "Abfahrt ${uhr(abfahrt(sekunden))}"
+        else "Ankunft ${uhr(abfahrt(sekunden) + Math.round(sekunden / 60).toInt())}"
+
+    fun beenden() {
+        ziel = null; start = null; stopps = emptyList(); zielUeber = null; wahl = null
+        routen = emptyList(); gewaehlt = 0; schritte = false; zeitplan = Zeitplan.JETZT
+    }
 }
 
 /** Routenlinien auf der Karte: Alternativen blass darunter, gewählte Route in der Routenfarbe des Stils mit Rand. */
@@ -108,7 +182,7 @@ object RoutenLinie {
     private const val LINIE = "route-linie"
     private const val START = "route-start"
 
-    fun zeigen(stil: Style, routen: List<Route>, gewaehlt: Int, farbe: String, dunkel: Boolean, start: Startpunkt?) {
+    fun zeigen(stil: Style, routen: List<Route>, gewaehlt: Int, farbe: String, dunkel: Boolean, marken: List<Startpunkt>) {
         if (!stil.isFullyLoaded) return
         val quelle = stil.getSourceAs<GeoJsonSource>(QUELLE) ?: GeoJsonSource(QUELLE).also { stil.addSource(it) }
         if (stil.getLayer(LINIE) == null) {
@@ -131,11 +205,11 @@ object RoutenLinie {
             ))
         }
         stil.getLayer(START)?.setProperties(circleStrokeColor(farbe))
-        // Eigener Standort hat schon den blauen Punkt
-        stil.getSourceAs<GeoJsonSource>(START)?.setGeoJson(
-            if (start == null || start.standort || routen.isEmpty()) FeatureCollection.fromFeatures(emptyList())
-            else FeatureCollection.fromFeature(Feature.fromGeometry(Point.fromLngLat(start.lon, start.lat)))
-        )
+        // Start und Stopps als Punkte (31ce4f18); der eigene Standort hat schon den blauen Punkt
+        stil.getSourceAs<GeoJsonSource>(START)?.setGeoJson(FeatureCollection.fromFeatures(
+            if (routen.isEmpty()) emptyList()
+            else marken.filter { !it.standort }.map { Feature.fromGeometry(Point.fromLngLat(it.lon, it.lat)) }
+        ))
         // Farben bei jedem Aufruf, weil sie vom Stil abhängen (Olaf 26.10.: „jeder stil muss navigierbar sein“)
         stil.getLayer(LINIE)?.setProperties(lineColor(farbe))
         stil.getLayer(RAND)?.setProperties(lineColor(if (dunkel) "#0B2A4A" else "#FFFFFF"))
@@ -185,19 +259,11 @@ fun RoutenInhalt(z: RoutenZustand, ziel: Treffer, dunkel: Boolean, schliessen: @
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f).padding(top = 4.dp)) {
                 BasicText("Route", style = TextStyle(color = text, fontSize = 26.sp, fontWeight = FontWeight.Bold))
-                // „Von“ antippen wählt den Start über die Suche (Apple)
-                Row(Modifier.padding(top = 2.dp)) {
-                    BasicText(
-                        "Von ${z.start?.name ?: "…"}",
-                        Modifier.semantics { role = Role.Button; contentDescription = "Start ändern, jetzt ${z.start?.name ?: "keiner"}" }
-                            .clickable { z.startWahl = true },
-                        style = TextStyle(color = blau, fontSize = 15.sp),
-                    )
-                    BasicText(" · Nach ${ziel.name}", style = TextStyle(color = grau, fontSize = 15.sp), maxLines = 1)
-                }
             }
             schliessen()
         }
+        WegpunktListe(z, ziel, dunkel)
+        ZeitplanZeile(z, dunkel)
         // Verkehrsmittel als Segment wie Apple
         Row(Modifier.padding(top = 14.dp).fillMaxWidth().background(feld, RoundedCornerShape(9.dp)).padding(2.dp)) {
             Verkehrsmittel.entries.forEach { m ->
@@ -253,7 +319,13 @@ fun RoutenInhalt(z: RoutenZustand, ziel: Treffer, dunkel: Boolean, schliessen: @
                     .clickable { if (an) z.schritte = !z.schritte else { z.gewaehlt = i; z.schritte = false } }
                     .padding(horizontal = 14.dp, vertical = 10.dp),
             ) {
-                BasicText(Routing.dauer(r.sekunden), style = TextStyle(color = text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold))
+                Row(verticalAlignment = Alignment.Bottom) {
+                    BasicText(Routing.dauer(r.sekunden), style = TextStyle(color = text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold))
+                    BasicText(
+                        "  " + z.zeitHinweis(r.sekunden),
+                        Modifier.padding(bottom = 2.dp), style = TextStyle(color = grau, fontSize = 15.sp),
+                    )
+                }
                 // Hinweise wie Apple („Maut“, „Fähre“); orange, wenn es gemieden werden sollte und nicht ging
                 val hinweise = listOfNotNull("Maut".takeIf { r.maut }, "Fähre".takeIf { r.faehre })
                 if (hinweise.isNotEmpty()) {
@@ -282,8 +354,157 @@ fun RoutenInhalt(z: RoutenZustand, ziel: Treffer, dunkel: Boolean, schliessen: @
             }
         }
         BasicText(
-            "Ohne Verkehrslage · Daten: © OpenStreetMap-Mitwirkende · Routing: Valhalla",
+            "Zeiten geschätzt ohne Verkehrslage · Daten: © OpenStreetMap-Mitwirkende · Routing: Valhalla",
             Modifier.padding(top = 20.dp, bottom = 24.dp), style = TextStyle(color = grau, fontSize = 11.sp),
         )
     }
+}
+
+/**
+ * Wegpunkte wie Apple (31ce4f18): Start, Stopps, Ziel untereinander; lang drücken und ziehen ordnet um, ⇅ tauscht
+ * Start und Ziel, ✕ entfernt einen Stopp, „Stopp hinzufügen“ sucht einen Ort. An Stopps und Ziel die geschätzte
+ * Ankunft der gewählten Route. Für Bedienungshilfen: Aktionen „Nach oben“/„Nach unten“ statt Ziehen.
+ */
+@Composable
+private fun WegpunktListe(z: RoutenZustand, ziel: Treffer, dunkel: Boolean) {
+    val text = Color(if (dunkel) 0xFFFFFFFF else 0xFF000000)
+    val grau = Color(if (dunkel) 0xFF98989F else 0xFF6E6E73)
+    val blau = Color(if (dunkel) 0xFF0A84FF else 0xFF007AFF)
+    val feld = Color(if (dunkel) 0x33767680 else 0x1F767680)
+    val punkte: List<Startpunkt?> = z.wegpunkte ?: listOf(z.start, z.zielpunkt ?: Startpunkt(ziel.name, ziel.lat, ziel.lon))
+    val route = z.routen.getOrNull(z.gewaehlt)
+    val zeile = 44.dp
+    val zeilePx = with(androidx.compose.ui.platform.LocalDensity.current) { zeile.toPx() }
+    var ziehen by androidx.compose.runtime.remember { mutableStateOf<Int?>(null) }
+    var versatz by androidx.compose.runtime.remember { mutableStateOf(0f) }
+    Box(Modifier.padding(top = 10.dp).fillMaxWidth().background(feld, RoundedCornerShape(12.dp))) {
+        Column {
+            punkte.forEachIndexed { i, p ->
+                val erster = i == 0
+                val letzter = i == punkte.lastIndex
+                val beschriftung = when { erster -> "Von"; letzter -> "Nach"; else -> "Stopp $i" }
+                val ankunft = if (!erster && route != null && route.etappen.size >= i)
+                    z.abfahrt(route.sekunden).let { ab -> uhr(ab + Math.round(route.etappen.take(i).sum() / 60).toInt()) } else null
+                fun schieben(nach: Int) {
+                    val alle = z.wegpunkte ?: return
+                    val ziel2 = nach.coerceIn(0, alle.lastIndex)
+                    if (ziel2 == i) return
+                    z.ordnen(alle.toMutableList().apply { add(ziel2, removeAt(i)) })
+                }
+                Row(
+                    Modifier
+                        .fillMaxWidth().height(zeile)
+                        .zIndex(if (ziehen == i) 1f else 0f)
+                        .graphicsLayer { if (ziehen == i) translationY = versatz }
+                        .semantics {
+                            contentDescription = "$beschriftung ${p?.name ?: "nicht gewählt"}" + (ankunft?.let { ", Ankunft $it" } ?: "")
+                            if (z.wegpunkte != null) customActions = listOfNotNull(
+                                CustomAccessibilityAction("Nach oben") { schieben(i - 1); true }.takeIf { i > 0 },
+                                CustomAccessibilityAction("Nach unten") { schieben(i + 1); true }.takeIf { i < punkte.lastIndex },
+                            )
+                        }
+                        .padding(start = 12.dp, end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    // Punkt: Start hohl, Stopps und Ziel gefüllt (Ziel rot wie die Nadel)
+                    Box(
+                        Modifier.size(12.dp).background(
+                            when { erster -> Color.Transparent; letzter -> Color(0xFFFF3B30); else -> blau }, CircleShape,
+                        ).then(if (erster) Modifier.border(2.dp, grau, CircleShape) else Modifier)
+                    )
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        BasicText(beschriftung, style = TextStyle(color = grau, fontSize = 11.sp))
+                        BasicText(
+                            p?.name ?: "Start wählen", maxLines = 1,
+                            modifier = Modifier.clickable(enabled = erster) { z.wahl = Wahl.START },
+                            style = TextStyle(color = if (p == null || erster) blau else text, fontSize = 15.sp),
+                        )
+                    }
+                    if (ankunft != null) BasicText(ankunft, Modifier.padding(horizontal = 6.dp), style = TextStyle(color = grau, fontSize = 13.sp))
+                    if (!erster && !letzter) BasicText(
+                        "✕",
+                        Modifier.semantics { contentDescription = "Stopp $i entfernen" }
+                            .clickable { z.stopps = z.stopps.toMutableList().apply { removeAt(i - 1) }; z.gewaehlt = 0 }
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        style = TextStyle(color = grau, fontSize = 15.sp),
+                    )
+                    // Griff: lang drücken und ziehen
+                    if (z.wegpunkte != null) BasicText(
+                        "≡",
+                        Modifier
+                            .pointerInput(punkte.size) {
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = { ziehen = i; versatz = 0f },
+                                    onDrag = { aenderung, d -> aenderung.consume(); versatz += d.y },
+                                    onDragEnd = { schieben(i + Math.round(versatz / zeilePx)); ziehen = null; versatz = 0f },
+                                    onDragCancel = { ziehen = null; versatz = 0f },
+                                )
+                            }
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        style = TextStyle(color = grau, fontSize = 20.sp),
+                    )
+                }
+            }
+            // Stopp hinzufügen (bis 14)
+            if (z.stopps.size < MAX_STOPPS) BasicText(
+                "+ Stopp hinzufügen",
+                Modifier.fillMaxWidth().height(zeile)
+                    .semantics { role = Role.Button }
+                    .clickable { z.wahl = Wahl.STOPP }
+                    .padding(start = 36.dp, top = 12.dp),
+                style = TextStyle(color = blau, fontSize = 15.sp),
+            ) else BasicText(
+                "Höchstens $MAX_STOPPS Stopps", Modifier.padding(start = 36.dp, top = 12.dp, bottom = 12.dp),
+                style = TextStyle(color = grau, fontSize = 13.sp),
+            )
+        }
+        // ⇅ Start und Ziel tauschen
+        if (z.wegpunkte != null) BasicText(
+            "⇅",
+            Modifier.align(Alignment.TopEnd).padding(top = (zeile - 30.dp) / 2 + zeile / 2, end = 44.dp)
+                .size(30.dp)
+                .background(Color(if (dunkel) 0xFF2C2C2E else 0xFFFFFFFF), CircleShape)
+                .semantics { role = Role.Button; contentDescription = "Start und Ziel tauschen" }
+                .clickable { z.tauschen() }
+                .padding(top = 3.dp),
+            style = TextStyle(color = blau, fontSize = 17.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center),
+        )
+    }
+}
+
+/** „Jetzt · Abfahrt um · Ankunft bis“ mit Uhrzeit (System-Uhrzeitwahl), Hinweis ohne Verkehrslage (31ce4f18). */
+@Composable
+private fun ZeitplanZeile(z: RoutenZustand, dunkel: Boolean) {
+    val text = Color(if (dunkel) 0xFFFFFFFF else 0xFF000000)
+    val grau = Color(if (dunkel) 0xFF98989F else 0xFF6E6E73)
+    val blau = Color(if (dunkel) 0xFF0A84FF else 0xFF007AFF)
+    val feld = Color(if (dunkel) 0x33767680 else 0x1F767680)
+    val kontext = androidx.compose.ui.platform.LocalContext.current
+    Row(Modifier.padding(top = 10.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Zeitplan.entries.forEach { plan ->
+            val an = plan == z.zeitplan
+            BasicText(
+                plan.name_,
+                Modifier.padding(end = 6.dp)
+                    .background(if (an) blau else feld, RoundedCornerShape(50))
+                    .semantics { role = Role.RadioButton; selected = an }
+                    .clickable { z.zeitplan = plan }
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                style = TextStyle(color = if (an) Color.White else text, fontSize = 13.sp),
+            )
+        }
+        if (z.zeitplan != Zeitplan.JETZT) BasicText(
+            uhr(z.uhrzeit),
+            Modifier
+                .semantics { role = Role.Button; contentDescription = "Uhrzeit ${uhr(z.uhrzeit)} ändern" }
+                .clickable {
+                    android.app.TimePickerDialog(kontext, { _, h, m -> z.uhrzeit = h * 60 + m }, z.uhrzeit / 60, z.uhrzeit % 60, true).show()
+                }
+                .padding(horizontal = 6.dp, vertical = 5.dp),
+            style = TextStyle(color = blau, fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+        )
+    }
+    if (z.zeitplan != Zeitplan.JETZT) BasicText(
+        "Geschätzt ohne Verkehrslage.", Modifier.padding(top = 4.dp), style = TextStyle(color = grau, fontSize = 13.sp),
+    )
 }

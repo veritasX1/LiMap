@@ -50,6 +50,8 @@ data class Route(
     val punkte: List<DoubleArray>, val meter: Double, val sekunden: Double, val manoever: List<Manoever>,
     /** Valhalla-Zusammenfassung: führt über Maut, Fähre, Autobahn (für Hinweise wie Apple und „Meiden“). */
     val maut: Boolean = false, val faehre: Boolean = false, val autobahn: Boolean = false,
+    /** Fahrzeit je Abschnitt (Start → Stopp 1 → … → Ziel) in Sekunden, für Ankunftszeiten an den Stopps. */
+    val etappen: List<Double> = emptyList(),
 ) {
     /** Hauptstraße für „über …“ wie Apple: die Straße mit der längsten Strecke. */
     val ueber: String? get() = manoever.filter { it.strassen.isNotEmpty() }.maxByOrNull { it.meter }?.strassen?.first()
@@ -79,16 +81,22 @@ class Routing(private val context: Context) {
      * Bis zu drei Vorschläge (Apple) von [von] nach [nach] (je Breite, Länge). Leer, wenn kein Weg gefunden wurde
      * (z. B. Ziel auf einer Insel ohne Fähre im Profil). Wirft bei fehlenden Kacheln.
      */
+    fun rechnen(von: Pair<Double, Double>, nach: Pair<Double, Double>, mittel: Verkehrsmittel, meiden: Set<Meiden> = emptySet()): List<Route> =
+        rechnen(listOf(von, nach), mittel, meiden)
+
+    /**
+     * Route über alle [punkte] der Reihe nach (Start, Stopps, Ziel; 31ce4f18). Alternativen gibt Valhalla nur für
+     * zwei Punkte; mit Stopps kommt ein Vorschlag mit einer Etappe je Abschnitt.
+     */
     @Synchronized
-    fun rechnen(von: Pair<Double, Double>, nach: Pair<Double, Double>, mittel: Verkehrsmittel, meiden: Set<Meiden> = emptySet()): List<Route> {
+    fun rechnen(punkte: List<Pair<Double, Double>>, mittel: Verkehrsmittel, meiden: Set<Meiden> = emptySet()): List<Route> {
         val optionen = JSONObject().apply { meiden.filter { it.mittel == mittel }.forEach { put(it.option, it.wert) } }
+        val orte = JSONArray().apply { punkte.forEach { put(JSONObject().put("lat", it.first).put("lon", it.second)) } }
         val anfrage = JSONObject()
-            .put("locations", JSONArray()
-                .put(JSONObject().put("lat", von.first).put("lon", von.second))
-                .put(JSONObject().put("lat", nach.first).put("lon", nach.second)))
+            .put("locations", orte)
             .put("costing", mittel.costing)
             .put("costing_options", JSONObject().put(mittel.costing, optionen))
-            .put("alternates", 2)
+            .put("alternates", if (punkte.size == 2) 2 else 0)
             .put("directions_options", JSONObject().put("language", "de-DE").put("units", "kilometers"))
         val start = android.os.SystemClock.uptimeMillis()
         val antwort = try {
@@ -113,8 +121,10 @@ class Routing(private val context: Context) {
         val punkte = ArrayList<DoubleArray>()
         val manoever = ArrayList<Manoever>()
         val legs = trip.getJSONArray("legs")
+        val etappen = ArrayList<Double>()
         for (i in 0 until legs.length()) {
             val leg = legs.getJSONObject(i)
+            etappen += leg.getJSONObject("summary").getDouble("time")
             punkte += polyline6(leg.getString("shape"))
             val m = leg.getJSONArray("maneuvers")
             for (j in 0 until m.length()) {
@@ -127,6 +137,7 @@ class Routing(private val context: Context) {
         return Route(
             punkte, s.getDouble("length") * 1000, s.getDouble("time"), manoever,
             maut = s.optBoolean("has_toll"), faehre = s.optBoolean("has_ferry"), autobahn = s.optBoolean("has_highway"),
+            etappen = etappen,
         )
     }
 

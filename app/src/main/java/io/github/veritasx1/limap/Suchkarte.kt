@@ -284,7 +284,7 @@ fun Suchkarte(
             )
         }
         // Startwahl öffnet die Suche groß mit Tastatur
-        LaunchedEffect(routen.startWahl) {
+        LaunchedEffect(routen.wahl) {
             if (routen.startWahl) { einrasten(Stufe.GROSS); runCatching { fokus.requestFocus() } }
         }
         val gewaehlt = zustand.gewaehlt
@@ -400,12 +400,11 @@ fun Suchkarte(
             val blau = Color(if (dunkel) 0xFF0A84FF else 0xFF007AFF)
             val grau = Color(if (dunkel) 0xFF98989F else 0xFF6E6E73)
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                BasicText("Start wählen", Modifier.weight(1f), style = TextStyle(color = grau, fontSize = 15.sp))
+                BasicText(if (routen.wahl == Wahl.STOPP) "Stopp hinzufügen" else "Start wählen", Modifier.weight(1f), style = TextStyle(color = grau, fontSize = 15.sp))
                 standort()?.let { (lat, lon) ->
                     BasicText("Mein Standort", Modifier.padding(end = 16.dp).clickable {
                         fokusVerwalter.clearFocus(); zustand.anfrage = ""
-                        routen.start = Startpunkt("Mein Standort", lat, lon, standort = true)
-                        routen.startWahl = false; einrasten(Stufe.MITTEL)
+                        routen.uebernehmen(Startpunkt("Mein Standort", lat, lon, standort = true)); einrasten(Stufe.MITTEL)
                     }, style = TextStyle(color = blau, fontSize = 15.sp))
                 }
                 BasicText("Abbrechen", Modifier.clickable {
@@ -441,9 +440,8 @@ fun Suchkarte(
                                 fokusVerwalter.clearFocus()
                                 zustand.anfrage = ""
                                 if (routen.startWahl) {
-                                    // Treffer wird Start der Route, zurück zur Routenkarte
-                                    routen.start = Startpunkt(t.name, t.lat, t.lon)
-                                    routen.startWahl = false
+                                    // Treffer wird Start oder Stopp der Route, zurück zur Routenkarte
+                                    routen.uebernehmen(Startpunkt(t.name, t.lat, t.lon))
                                     einrasten(Stufe.MITTEL)
                                     return@clickable
                                 }

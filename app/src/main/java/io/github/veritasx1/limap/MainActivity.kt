@@ -244,13 +244,13 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
             if (routen.ziel != null && routen.start == null)
                 routen.start = startpunkt()?.let { Startpunkt("Mein Standort", it.first, it.second, standort = true) }
         }
-        LaunchedEffect(routen.ziel, routen.start, routen.mittel, routen.meiden) {
-            val ziel = routen.ziel ?: return@LaunchedEffect
-            val von = routen.start?.let { it.lat to it.lon } ?: run { routen.routen = emptyList(); return@LaunchedEffect }
+        LaunchedEffect(routen.ziel, routen.start, routen.stopps, routen.zielUeber, routen.mittel, routen.meiden) {
+            if (routen.ziel == null) return@LaunchedEffect
+            val punkte = routen.wegpunkte?.map { it.lat to it.lon } ?: run { routen.routen = emptyList(); return@LaunchedEffect }
             routen.rechnet = true
             routen.routen = emptyList()
             routen.routen = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching { routing.rechnen(von, ziel.lat to ziel.lon, routen.mittel, routen.meiden) }.getOrDefault(emptyList())
+                runCatching { routing.rechnen(punkte, routen.mittel, routen.meiden) }.getOrDefault(emptyList())
             }
             routen.rechnet = false
             // Alle Vorschläge über der Karte einpassen
@@ -261,9 +261,10 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
                 karte?.animateCamera(CameraUpdateFactory.newLatLngBounds(grenzen, rand, rand * 2, rand, kartePolster.toInt() + rand), 700)
             }
         }
-        LaunchedEffect(stil, routen.routen, routen.gewaehlt, routen.start, dunkel, modus) {
+        LaunchedEffect(stil, routen.routen, routen.gewaehlt, routen.start, routen.stopps, dunkel, modus) {
             val s = stil ?: return@LaunchedEffect
-            RoutenLinie.zeigen(s, routen.routen, routen.gewaehlt, modus.farben(systemDunkel).route, dunkel, routen.start)
+            RoutenLinie.zeigen(s, routen.routen, routen.gewaehlt, modus.farben(systemDunkel).route, dunkel,
+                listOfNotNull(routen.start) + routen.stopps)
         }
         // Ortskarte zu: Kamera-Polster unten wieder weg, sonst bleibt die Kartenmitte verschoben
         LaunchedEffect(suche.gewaehlt) {
