@@ -324,10 +324,8 @@ fun RoutenInhalt(z: RoutenZustand, ziel: Treffer, dunkel: Boolean, nennung: Stri
             }
             schliessen()
         }
-        WegpunktListe(z, ziel, dunkel)
-        ZeitplanZeile(z, dunkel)
         // Verkehrsmittel als Segment wie Apple
-        Row(Modifier.padding(top = 14.dp).fillMaxWidth().background(feld, RoundedCornerShape(9.dp)).padding(2.dp)) {
+        Row(Modifier.padding(top = 10.dp).fillMaxWidth().background(feld, RoundedCornerShape(9.dp)).padding(2.dp)) {
             Verkehrsmittel.entries.forEach { m ->
                 val an = m == z.mittel
                 Box(
@@ -339,6 +337,85 @@ fun RoutenInhalt(z: RoutenZustand, ziel: Treffer, dunkel: Boolean, nennung: Stri
                 ) { BasicText(m.name_, style = TextStyle(color = text, fontSize = 13.sp, fontWeight = if (an) FontWeight.SemiBold else null)) }
             }
         }
+        when {
+            z.start == null -> BasicText(
+                "Kein Standort bekannt. Tippe auf „Von“, um den Start zu wählen.",
+                Modifier.padding(top = 18.dp), style = TextStyle(color = text, fontSize = 17.sp),
+            )
+            z.rechnet && z.routen.isEmpty() -> BasicText("Route wird berechnet …", Modifier.padding(top = 18.dp), style = TextStyle(color = grau, fontSize = 17.sp))
+            !z.rechnet && z.routen.isEmpty() && z.start != null -> BasicText(
+                "Keine Route gefunden.", Modifier.padding(top = 18.dp), style = TextStyle(color = text, fontSize = 17.sp),
+            )
+        }
+        z.hinweis?.let {
+            BasicText(it, Modifier.padding(top = 12.dp), style = TextStyle(color = Color(if (dunkel) 0xFFFF9F0A else 0xFFC93400), fontSize = 15.sp))
+        }
+        // Apple: „Keine Route ohne Fähren gefunden“, wenn alle Vorschläge das Gemiedene enthalten (Michelle 0.1.53: Niebüll → Wyk)
+        z.meiden.filter { m -> m.mittel == z.mittel && z.routen.isNotEmpty() && z.routen.all { m.verletzt(it) } }.forEach { m ->
+            BasicText(
+                "Keine Route ohne ${m.name_} gefunden.",
+                Modifier.padding(top = 12.dp), style = TextStyle(color = Color(if (dunkel) 0xFFFF9F0A else 0xFFC93400), fontSize = 15.sp),
+            )
+        }
+        z.routen.forEachIndexed { i, r ->
+            val an = i == z.gewaehlt
+            Column(
+                Modifier.padding(top = 12.dp).fillMaxWidth()
+                    .background(if (an) blau.copy(alpha = 0.14f) else feld, RoundedCornerShape(12.dp))
+                    .semantics { selected = an }
+                    .clickable { if (an) z.schritte = !z.schritte else { z.gewaehlt = i; z.schritte = false } }
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
+                        BasicText(Routing.dauer(r.sekunden), style = TextStyle(color = text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold))
+                        BasicText(
+                            "  " + z.zeitHinweis(r.sekunden),
+                            Modifier.padding(bottom = 2.dp), style = TextStyle(color = grau, fontSize = 15.sp),
+                        )
+                    }
+                    // „Los“ grün an jeder Route wie Apple, immer sichtbar (Michelle 0.1.66: rutschte aus dem Bild)
+                    if (z.start != null) BasicText(
+                        "Los",
+                        Modifier
+                            .background(Color(0xFF34C759), RoundedCornerShape(50))
+                            .liDruecken(RoundedCornerShape(50))
+                            .semantics { role = Role.Button; contentDescription = "Navigation starten, ${Routing.dauer(r.sekunden)}" }
+                            .clickable { z.gewaehlt = i; z.los = r }
+                            .padding(horizontal = 22.dp, vertical = 8.dp),
+                        style = TextStyle(color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
+                    )
+                }
+                // Hinweise wie Apple („Maut“, „Fähre“); orange, wenn es gemieden werden sollte und nicht ging
+                val hinweise = listOfNotNull("Maut".takeIf { r.maut }, "Fähre".takeIf { r.faehre })
+                if (hinweise.isNotEmpty()) {
+                    // „ohne nicht möglich“ nur, wenn kein Vorschlag das Gemiedene vermeidet (Michelle 0.1.54)
+                    val trotz = z.meiden.any { m -> m.mittel == z.mittel && m.verletzt(r) && z.routen.all { m.verletzt(it) } }
+                    BasicText(
+                        hinweise.joinToString(" · ") + if (trotz) " – ohne nicht möglich" else "",
+                        style = TextStyle(color = if (trotz) Color(if (dunkel) 0xFFFF9F0A else 0xFFC93400) else grau, fontSize = 13.sp,
+                            fontWeight = if (trotz) FontWeight.SemiBold else null),
+                    )
+                }
+                BasicText(
+                    Routing.strecke(r.meter) + (r.ueber?.let { " · über $it" } ?: "") + if (r.sekunden <= z.routen.minOf { it.sekunden }) " · Schnellste" else "",
+                    style = TextStyle(color = grau, fontSize = 15.sp),
+                )
+                if (an && z.schritte) r.manoever.forEach { m ->
+                    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.Top) {
+                        Box(Modifier.padding(top = 6.dp).size(6.dp).background(blau, CircleShape))
+                        Column(Modifier.padding(start = 10.dp)) {
+                            BasicText(m.text, style = TextStyle(color = text, fontSize = 15.sp))
+                            if (m.meter > 0) BasicText(Routing.strecke(m.meter), style = TextStyle(color = grau, fontSize = 13.sp))
+                        }
+                    }
+                }
+                if (an && !z.schritte) BasicText("Wegbeschreibung", Modifier.padding(top = 4.dp), style = TextStyle(color = blau, fontSize = 15.sp))
+            }
+        }
+        // Wegpunkte, Zeitplan und Optionen unter den Vorschlägen, damit „Los“ in der mittleren Stufe sichtbar bleibt
+        Box(Modifier.padding(top = 8.dp)) { WegpunktListe(z, ziel, dunkel) }
+        ZeitplanZeile(z, dunkel)
         // „Meiden“ wie Apple als Schalter-Kapseln unter dem Segment
         Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             BasicText("Meiden", Modifier.padding(end = 8.dp), style = TextStyle(color = grau, fontSize = 13.sp))
@@ -372,82 +449,6 @@ fun RoutenInhalt(z: RoutenZustand, ziel: Treffer, dunkel: Boolean, nennung: Stri
                             .clickable { schalter.value = !an; Navigation.speichern(kontext) }
                             .padding(horizontal = 10.dp, vertical = 5.dp),
                         style = TextStyle(color = if (an) Color.White else text, fontSize = 13.sp),
-                    )
-                }
-            }
-        }
-        when {
-            z.start == null -> BasicText(
-                "Kein Standort bekannt. Tippe auf „Von“, um den Start zu wählen.",
-                Modifier.padding(top = 18.dp), style = TextStyle(color = text, fontSize = 17.sp),
-            )
-            z.rechnet && z.routen.isEmpty() -> BasicText("Route wird berechnet …", Modifier.padding(top = 18.dp), style = TextStyle(color = grau, fontSize = 17.sp))
-            !z.rechnet && z.routen.isEmpty() && z.start != null -> BasicText(
-                "Keine Route gefunden.", Modifier.padding(top = 18.dp), style = TextStyle(color = text, fontSize = 17.sp),
-            )
-        }
-        z.hinweis?.let {
-            BasicText(it, Modifier.padding(top = 12.dp), style = TextStyle(color = Color(if (dunkel) 0xFFFF9F0A else 0xFFC93400), fontSize = 15.sp))
-        }
-        // Apple: „Keine Route ohne Fähren gefunden“, wenn alle Vorschläge das Gemiedene enthalten (Michelle 0.1.53: Niebüll → Wyk)
-        z.meiden.filter { m -> m.mittel == z.mittel && z.routen.isNotEmpty() && z.routen.all { m.verletzt(it) } }.forEach { m ->
-            BasicText(
-                "Keine Route ohne ${m.name_} gefunden.",
-                Modifier.padding(top = 12.dp), style = TextStyle(color = Color(if (dunkel) 0xFFFF9F0A else 0xFFC93400), fontSize = 15.sp),
-            )
-        }
-        z.routen.forEachIndexed { i, r ->
-            val an = i == z.gewaehlt
-            Column(
-                Modifier.padding(top = 12.dp).fillMaxWidth()
-                    .background(if (an) blau.copy(alpha = 0.14f) else feld, RoundedCornerShape(12.dp))
-                    .semantics { selected = an }
-                    .clickable { if (an) z.schritte = !z.schritte else { z.gewaehlt = i; z.schritte = false } }
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-            ) {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    BasicText(Routing.dauer(r.sekunden), style = TextStyle(color = text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold))
-                    BasicText(
-                        "  " + z.zeitHinweis(r.sekunden),
-                        Modifier.padding(bottom = 2.dp), style = TextStyle(color = grau, fontSize = 15.sp),
-                    )
-                }
-                // Hinweise wie Apple („Maut“, „Fähre“); orange, wenn es gemieden werden sollte und nicht ging
-                val hinweise = listOfNotNull("Maut".takeIf { r.maut }, "Fähre".takeIf { r.faehre })
-                if (hinweise.isNotEmpty()) {
-                    // „ohne nicht möglich“ nur, wenn kein Vorschlag das Gemiedene vermeidet (Michelle 0.1.54)
-                    val trotz = z.meiden.any { m -> m.mittel == z.mittel && m.verletzt(r) && z.routen.all { m.verletzt(it) } }
-                    BasicText(
-                        hinweise.joinToString(" · ") + if (trotz) " – ohne nicht möglich" else "",
-                        style = TextStyle(color = if (trotz) Color(if (dunkel) 0xFFFF9F0A else 0xFFC93400) else grau, fontSize = 13.sp,
-                            fontWeight = if (trotz) FontWeight.SemiBold else null),
-                    )
-                }
-                BasicText(
-                    Routing.strecke(r.meter) + (r.ueber?.let { " · über $it" } ?: "") + if (r.sekunden <= z.routen.minOf { it.sekunden }) " · Schnellste" else "",
-                    style = TextStyle(color = grau, fontSize = 15.sp),
-                )
-                if (an && z.schritte) r.manoever.forEach { m ->
-                    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.Top) {
-                        Box(Modifier.padding(top = 6.dp).size(6.dp).background(blau, CircleShape))
-                        Column(Modifier.padding(start = 10.dp)) {
-                            BasicText(m.text, style = TextStyle(color = text, fontSize = 15.sp))
-                            if (m.meter > 0) BasicText(Routing.strecke(m.meter), style = TextStyle(color = grau, fontSize = 13.sp))
-                        }
-                    }
-                }
-                if (an && !z.schritte) Row(Modifier.padding(top = 6.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    BasicText("Wegbeschreibung", Modifier.weight(1f), style = TextStyle(color = blau, fontSize = 15.sp))
-                    // „Los“ grün wie Apple (216a2dc7)
-                    if (z.start != null) BasicText(
-                        "Los",
-                        Modifier
-                            .background(Color(0xFF34C759), RoundedCornerShape(50))
-                            .liDruecken(RoundedCornerShape(50))
-                            .semantics { role = Role.Button; contentDescription = "Navigation starten" }
-                            .clickable { z.los = r }
-                            .padding(horizontal = 26.dp, vertical = 9.dp),
-                        style = TextStyle(color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
                     )
                 }
             }

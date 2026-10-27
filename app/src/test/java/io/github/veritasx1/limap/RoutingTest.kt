@@ -42,4 +42,14 @@ class RoutingTest {
         assertEquals("Dann in 40 Metern rechts auf Kaistraße abbiegen.", Routing.deutsch("Dann, in 40 Meter, Rechts auf Kaistraße abbiegen."))
         assertEquals("Links auf Ringstraße (K 29) abbiegen.", Routing.deutsch("Links auf Ringstraße, K 29 abbiegen."))
     }
+
+    /** Michelle 0.1.66: Banner bei Ausfahrten nur Wegweiser (echte Valhalla-Schilder Kiel → Lübeck). */
+    @Test
+    fun wegweiser() {
+        val b206 = org.json.JSONObject("""{"exit_branch_elements":[{"text":"B 206"}],"exit_toward_elements":[{"text":"Lübeck"},{"text":"Bad Segeberg"}]}""")
+        assertEquals("B 206 · Lübeck · Bad Segeberg", Routing.schild(b206))
+        val nr = org.json.JSONObject("""{"exit_number_elements":[{"text":"12"}],"exit_toward_elements":[{"text":"Lübeck"}]}""")
+        assertEquals("Ausfahrt 12 · Lübeck", Routing.schild(nr))
+        assertEquals(null, Routing.schild(org.json.JSONObject("{}")))
+    }
 }

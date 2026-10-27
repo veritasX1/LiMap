@@ -69,7 +69,9 @@ fun NavBanner(st: NavStand, modifier: Modifier = Modifier, spurenZeigen: Boolean
     val klein = when {
         ziel -> st.plan.wegpunkte.last().name
         m == null -> ""
-        else -> m.strasse?.let { s -> if (m.art in ZIEL) m.text else s } ?: m.text
+        // Ausfahrten: Wegweiser statt Ansagesatz (Michelle 0.1.66, wie Apple); sonst Straße, zuletzt der Text
+        m.art in ZIEL -> m.text
+        else -> m.schild ?: m.strasse ?: m.text
     }
     // Spurpfeile unter dem Banner wie Apple, erst im letzten Kilometer vor dem Manöver (9d9e208d)
     val spuren = m?.spuren?.takeIf { spurenZeigen && it.isNotEmpty() && !ziel && st.bisManoever < 1000 }

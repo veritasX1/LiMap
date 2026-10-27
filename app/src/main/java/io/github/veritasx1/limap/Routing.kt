@@ -51,6 +51,8 @@ data class Manoever(
     val text: String, val meter: Double, val sekunden: Double, val art: Int, val strassen: List<String>,
     val beginn: Int = 0, val abschnitt: Int = 0,
     val ankuendigung: String? = null, val ansage: String? = null, val danach: String? = null,
+    /** Wegweiser bei Ausfahrten wie Apple („Ausfahrt 12 · B 206 · Lübeck“), null = keiner. */
+    val schild: String? = null,
     /** Fahrspuren an diesem Manöver (9d9e208d), leer = keine Angabe in OSM. */
     val spuren: List<Spur> = emptyList(),
 )
@@ -226,6 +228,7 @@ class Routing(private val context: Context) {
                     ankuendigung = x.optString("verbal_transition_alert_instruction").ifBlank { null }?.let(::deutsch),
                     ansage = x.optString("verbal_pre_transition_instruction").ifBlank { null }?.let(::deutsch),
                     danach = x.optString("verbal_post_transition_instruction").ifBlank { null }?.let(::deutsch),
+                    schild = x.optJSONObject("sign")?.let(::schild),
                 )
             }
         }
@@ -274,6 +277,18 @@ class Routing(private val context: Context) {
             // „auf Ringstraße, K 29“ → „auf Ringstraße (K 29)“; gesprochen ohne Klammer (NavDienst)
             .replace(Regex("(?<= auf [^,.()]{2,60}), ((?:[ABKL]|St|B|E) [0-9]+[a-z]?)\\b")) { " (${it.groupValues[1]})" }
             .replace(Regex("(?<=\\b(?:Metern|Kilometern|Kilometer)) (Rechts|Links|Geradeaus|Halb|Scharf|Leicht)\\b")) { " " + it.groupValues[1].lowercase() }
+
+        /** Valhalla-„sign“ → „Ausfahrt 12 · B 206 · Lübeck“ (Nummer, Zweig, Richtung, sonst Name). */
+        fun schild(sign: JSONObject): String? {
+            fun texte(name: String) = sign.optJSONArray(name)?.let { a -> List(a.length()) { a.getJSONObject(it).optString("text") } }
+                ?.filter { it.isNotBlank() } ?: emptyList()
+            val teile = buildList {
+                texte("exit_number_elements").firstOrNull()?.let { add("Ausfahrt $it") }
+                addAll(texte("exit_branch_elements").take(1))
+                addAll(texte("exit_toward_elements").take(2).ifEmpty { texte("exit_name_elements").take(1) })
+            }
+            return teile.distinct().joinToString(" · ").ifBlank { null }
+        }
 
         /** „1 Std. 5 Min.“ / „12 Min.“ wie Apple. */
         fun dauer(sekunden: Double): String {
