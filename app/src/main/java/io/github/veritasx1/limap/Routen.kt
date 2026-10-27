@@ -79,6 +79,8 @@ class RoutenZustand {
     var abStandort by mutableStateOf(true)
     /** Fahrzeit mit dem Auto für den Routenknopf der Ortskarte (Apple), null = noch nicht/keine. */
     var vorschau by mutableStateOf<Route?>(null)
+    /** Gewählte „Meiden“-Optionen (alle Verkehrsmittel, je nur die passenden wirken). */
+    var meiden by mutableStateOf<Set<Meiden>>(emptySet())
     /** Wegbeschreibung der gewählten Route aufgeklappt. */
     var schritte by mutableStateOf(false)
 
@@ -176,6 +178,22 @@ fun RoutenInhalt(z: RoutenZustand, ziel: Treffer, dunkel: Boolean, schliessen: @
                         .clickable { if (!an) { z.mittel = m; z.gewaehlt = 0; z.schritte = false } },
                     contentAlignment = Alignment.Center,
                 ) { BasicText(m.name_, style = TextStyle(color = text, fontSize = 13.sp, fontWeight = if (an) FontWeight.SemiBold else null)) }
+            }
+        }
+        // „Meiden“ wie Apple als Schalter-Kapseln unter dem Segment
+        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            BasicText("Meiden", Modifier.padding(end = 8.dp), style = TextStyle(color = grau, fontSize = 13.sp))
+            Meiden.entries.filter { it.mittel == z.mittel }.forEach { m ->
+                val an = m in z.meiden
+                BasicText(
+                    m.name_,
+                    Modifier.padding(end = 6.dp)
+                        .background(if (an) blau else feld, RoundedCornerShape(50))
+                        .semantics { role = Role.Checkbox; selected = an }
+                        .clickable { z.meiden = if (an) z.meiden - m else z.meiden + m; z.gewaehlt = 0; z.schritte = false }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    style = TextStyle(color = if (an) Color.White else text, fontSize = 13.sp),
+                )
             }
         }
         if (!z.abStandort) BasicText(

@@ -29,6 +29,16 @@ enum class Verkehrsmittel(val costing: String, val name_: String) {
     AUTO("auto", "Auto"), GEHEN("pedestrian", "Gehen"), RAD("bicycle", "Rad"),
 }
 
+/** „Meiden“-Optionen wie Apple, je Verkehrsmittel; [option]/[wert] = Valhalla-costing_options. */
+enum class Meiden(val mittel: Verkehrsmittel, val name_: String, val option: String, val wert: Double) {
+    MAUT(Verkehrsmittel.AUTO, "Maut", "use_tolls", 0.0),
+    AUTOBAHN(Verkehrsmittel.AUTO, "Autobahnen", "use_highways", 0.0),
+    FAEHRE(Verkehrsmittel.AUTO, "Fähren", "use_ferry", 0.0),
+    TREPPEN(Verkehrsmittel.GEHEN, "Treppen", "step_penalty", 600.0),
+    // Hügel/Steigungen (use_hills) erst mit Höhendaten in den Kacheln (326f39be), ohne sie wirkt die Option nicht
+    HAUPTSTRASSEN(Verkehrsmittel.RAD, "Hauptstraßen", "use_roads", 0.0),
+}
+
 /** Ein Fahrmanöver der Wegbeschreibung (Valhalla „maneuver“), [art] = Valhalla-Typ (Abbiegen, Kreisverkehr …). */
 data class Manoever(val text: String, val meter: Double, val sekunden: Double, val art: Int, val strassen: List<String>)
 
@@ -63,12 +73,14 @@ class Routing(private val context: Context) {
      * (z. B. Ziel auf einer Insel ohne Fähre im Profil). Wirft bei fehlenden Kacheln.
      */
     @Synchronized
-    fun rechnen(von: Pair<Double, Double>, nach: Pair<Double, Double>, mittel: Verkehrsmittel): List<Route> {
+    fun rechnen(von: Pair<Double, Double>, nach: Pair<Double, Double>, mittel: Verkehrsmittel, meiden: Set<Meiden> = emptySet()): List<Route> {
+        val optionen = JSONObject().apply { meiden.filter { it.mittel == mittel }.forEach { put(it.option, it.wert) } }
         val anfrage = JSONObject()
             .put("locations", JSONArray()
                 .put(JSONObject().put("lat", von.first).put("lon", von.second))
                 .put(JSONObject().put("lat", nach.first).put("lon", nach.second)))
             .put("costing", mittel.costing)
+            .put("costing_options", JSONObject().put(mittel.costing, optionen))
             .put("alternates", 2)
             .put("directions_options", JSONObject().put("language", "de-DE").put("units", "kilometers"))
         val start = android.os.SystemClock.uptimeMillis()

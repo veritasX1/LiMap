@@ -239,7 +239,7 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
                 runCatching { routing.rechnen(von, ziel.lat to ziel.lon, Verkehrsmittel.AUTO).firstOrNull() }.getOrNull()
             }
         }
-        LaunchedEffect(routen.ziel, routen.mittel) {
+        LaunchedEffect(routen.ziel, routen.mittel, routen.meiden) {
             val ziel = routen.ziel ?: return@LaunchedEffect
             val standort = startpunkt()
             routen.abStandort = standort != null
@@ -247,7 +247,7 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
             routen.rechnet = true
             routen.routen = emptyList()
             routen.routen = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching { routing.rechnen(von, ziel.lat to ziel.lon, routen.mittel) }.getOrDefault(emptyList())
+                runCatching { routing.rechnen(von, ziel.lat to ziel.lon, routen.mittel, routen.meiden) }.getOrDefault(emptyList())
             }
             routen.rechnet = false
             // Alle Vorschläge über der Karte einpassen
