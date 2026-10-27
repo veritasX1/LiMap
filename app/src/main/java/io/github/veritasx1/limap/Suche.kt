@@ -105,6 +105,13 @@ data class Treffer(
             "ferry_terminal" to "Fähranleger", "taxi" to "Taxi", "car_rental" to "Autovermietung", "company" to "Firma",
             "government" to "Behörde", "insurance" to "Versicherung", "estate_agent" to "Makler", "lawyer" to "Anwalt",
             "physiotherapist" to "Physiotherapie", "clinic" to "Klinik",
+            "toys" to "Spielwaren", "games" to "Spiele", "model" to "Modellbau", "hobby" to "Hobbybedarf",
+            "sports" to "Sportgeschäft", "outdoor" to "Outdoor", "jewelry" to "Schmuck", "gift" to "Geschenke",
+            "pet" to "Zoohandlung", "garden_centre" to "Gartencenter", "hardware" to "Eisenwaren", "mobile_phone" to "Handy",
+            "computer" to "Computer", "music" to "Musik", "musical_instrument" to "Musikinstrumente", "art" to "Kunst",
+            "craft" to "Bastelbedarf", "variety_store" to "Kaufhaus", "second_hand" to "Gebrauchtwaren", "tea" to "Tee",
+            "coffee" to "Kaffee", "wine" to "Wein", "alcohol" to "Spirituosen", "confectionery" to "Süßwaren",
+            "deli" to "Feinkost", "farm" to "Hofladen", "greengrocer" to "Obst und Gemüse", "seafood" to "Fisch",
         )
         /** Deutsche Gruppe, wenn der genaue Wert unbekannt ist. */
         private val GRUPPE = mapOf(
@@ -117,6 +124,12 @@ data class Treffer(
 }
 
 /** Offline-Suche über `karten/sh-suche.sqlite` (FTS4, gebaut mit werkzeuge/suchindex). Kein Netz. */
+/** Für Vergleiche wie im Index: klein, ß = ss, Umlaute gefaltet (ä → a). */
+internal fun falten(s: String) = s.lowercase().replace("ß", "ss").replace('ä', 'a').replace('ö', 'o').replace('ü', 'u')
+
+/** Getippte Umschreibung „ae/oe/ue“ ebenfalls gefaltet („baeckerei“ → „backerei“). */
+internal fun umschrieben(w: String) = w.replace("ae", "a").replace("oe", "o").replace("ue", "u")
+
 class Suche(context: Context) {
     private val datei = File(context.getExternalFilesDir(null), "karten/sh-suche.sqlite")
     private val db: SQLiteDatabase? by lazy {
@@ -194,24 +207,29 @@ class Suche(context: Context) {
                 c.getString(9) ?: "",
             )
         }
+        // Getrennt Getipptes zusammengeschrieben nochmal („speedy bricks“ → Speedybricks, Olaf 27.10.)
+        if (liste.isEmpty() && woerter.size > 1) return suchen(woerter.joinToString(""), nahe, anzahl, abbruch)
         // Messpunkt für Michelle: logcat -s LiMapSuche
         android.util.Log.d("LiMapSuche", "„$anfrage“ ${liste.size} Treffer in ${android.os.SystemClock.elapsedRealtime() - beginn} ms")
         // Rang zuerst, innerhalb gleichen Rangs der nähere Treffer; genauer Namensanfang hebt leicht
+        val gefaltet = woerter.map { falten(it) }
+        fun passt(k: String, w: String) = k.startsWith(w) || k.startsWith(umschrieben(w))
         return liste.sortedWith(
             compareByDescending<Treffer> {
-                val name = it.name.lowercase().replace("ß", "ss")
+                // Gefaltet vergleichen (Michelle 0.1.72: „baeckerei“ passte nicht zu „bäckerei“, Kategoriesuche griff nie)
+                val name = falten(it.name)
                 // Voller Name gewinnt vor Nähe (holstentor → Holstentor), Namensanfang hebt leicht
                 // Ein Kategoriewort („kirche plön“) bevorzugt echte Treffer dieser Art vor Namensähnlichem
-                val kat = it.kategorie.split(' ')
-                val artPasst = woerter.any { w -> kat.any { k -> k.startsWith(w) } && !name.contains(w) }
+                val kat = falten(it.kategorie).split(' ')
+                val artPasst = gefaltet.any { w -> kat.any { k -> passt(k, w) } && !name.contains(w) && !name.contains(umschrieben(w)) }
                 // Nur Kategoriewörter („zahnarzt“): dann zählt die Nähe, nicht der Rang (+ 1000 − km)
-                val nurArt = woerter.all { w -> kat.any { k -> k.startsWith(w) } }
+                val nurArt = gefaltet.all { w -> kat.any { k -> passt(k, w) } }
                 if (nurArt && nahe != null) 1000 - abstandKm(nahe.first, nahe.second, it.lat, it.lon).toInt()
                 else {
                     // Ohne die Kategoriewörter vergleichen: „bahnhof niebüll“ → Name „Niebüll“ ist genau (vor „Niebüll neg“)
-                    val rest = woerter.filter { w -> !(kat.any { k -> k.startsWith(w) } && !name.contains(w)) }.ifEmpty { woerter }
-                    val genau = name == woerter.joinToString(" ") || name == rest.joinToString(" ")
-                    val alleWoerter = woerter.all { w -> Regex("\\b" + Regex.escape(w)).containsMatchIn(name) }
+                    val rest = gefaltet.filter { w -> !(kat.any { k -> passt(k, w) } && !name.contains(w) && !name.contains(umschrieben(w))) }.ifEmpty { gefaltet }
+                    val genau = name == gefaltet.joinToString(" ") || name == rest.joinToString(" ")
+                    val alleWoerter = gefaltet.all { w -> Regex("\\b" + Regex.escape(w)).containsMatchIn(name) }
                     it.rang + (if (genau) 50 else if (alleWoerter) 20 else 0) + (if (name.startsWith(rest[0])) 5 else 0) +
                         (if (artPasst) 40 else 0)
                 }

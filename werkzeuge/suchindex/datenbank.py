@@ -33,6 +33,12 @@ KATEGORIE_WOERTER = {
     "charging_station": "ladesäule laden strom", "taxi": "taxi", "ferry_terminal": "fähre fähranleger",
     "cinema": "kino", "theatre": "theater", "ice_cream": "eis eiscafé", "kiosk": "kiosk", "hairdresser": "friseur",
     "car_repair": "werkstatt autowerkstatt", "veterinary": "tierarzt", "city_gate": "stadttor tor wahrzeichen",
+    "toys": "spielwaren spielzeug spielzeugladen", "games": "spiele spielwaren", "model": "modellbau",
+    "hobby": "hobby bastelbedarf", "sports": "sport sportgeschäft", "jewelry": "schmuck juwelier", "gift": "geschenke",
+    "pet": "zoohandlung tierbedarf", "garden_centre": "gartencenter garten", "hardware": "eisenwaren werkzeug",
+    "mobile_phone": "handy telefon", "computer": "computer", "music": "musik", "musical_instrument": "musikinstrumente",
+    "craft": "bastelbedarf", "second_hand": "gebraucht secondhand", "confectionery": "süßwaren", "deli": "feinkost",
+    "farm": "hofladen", "greengrocer": "obst gemüse", "seafood": "fisch",
     "castle": "schloss burg", "monument": "denkmal", "memorial": "gedenkstätte denkmal", "lighthouse": "leuchtturm",
 }
 GRUPPEN_WOERTER = {"amenity": "", "shop": "geschäft laden", "tourism": "tourismus", "historic": "historisch",

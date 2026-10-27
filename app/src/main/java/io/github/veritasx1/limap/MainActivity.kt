@@ -488,7 +488,11 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
         if (!navAktiv) Suchkarte(
             suche, gesamt = maxHeight, oben = oben, unten = unten, quer = quer, dunkel = dunkel, glas = glas,
             suche = suchIndex,
-            nahe = { karte?.cameraPosition?.target?.let { it.latitude to it.longitude } },
+            // Bezugspunkt eigener Standort, sonst Kartenmitte (Olaf 27.10.: Entfernung kam vom Kartenmittelpunkt)
+            nahe = {
+                karte?.locationComponent?.takeIf { it.isLocationComponentActivated }?.lastKnownLocation?.let { it.latitude to it.longitude }
+                    ?: karte?.cameraPosition?.target?.let { it.latitude to it.longitude }
+            },
             standort = {
                 karte?.locationComponent?.takeIf { it.isLocationComponentActivated }?.lastKnownLocation
                     ?.let { it.latitude to it.longitude }
