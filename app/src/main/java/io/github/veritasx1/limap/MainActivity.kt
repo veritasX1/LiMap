@@ -267,10 +267,10 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
                 karte?.animateCamera(CameraUpdateFactory.newLatLngBounds(grenzen, rand, rand * 2, rand, kartePolster.toInt() + rand), 700)
             }
         }
-        LaunchedEffect(stil, routen.routen, routen.gewaehlt, routen.start, routen.stopps, dunkel, modus, nav?.plan) {
+        LaunchedEffect(stil, routen.routen, routen.gewaehlt, routen.start, routen.stopps, dunkel, modus, nav) {
             val s = stil ?: return@LaunchedEffect
             val n = nav
-            if (n != null) RoutenLinie.zeigen(s, listOf(n.plan.route), 0, modus.farben(systemDunkel).route, dunkel, n.plan.wegpunkte.drop(1).dropLast(1))
+            if (n != null) RoutenLinie.zeigen(s, listOf(n.plan.route), 0, modus.farben(systemDunkel).route, dunkel, n.plan.wegpunkte.drop(1).dropLast(1), n)
             else RoutenLinie.zeigen(s, routen.routen, routen.gewaehlt, modus.farben(systemDunkel).route, dunkel,
                 listOfNotNull(routen.start) + routen.stopps)
         }
@@ -282,7 +282,8 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
             val aktivitaet = context as? android.app.Activity
             val gps = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_FINE_LOCATION) ==
                 android.content.pm.PackageManager.PERMISSION_GRANTED
-            if (!gps && !messen.value.navsim) {
+            // Auch die Simulation braucht die Ortung: der Dienst ist vom Typ „location“ (Michelle 0.1.59: Absturz)
+            if (!gps) {
                 aktivitaet?.requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION), 7)
                 return@LaunchedEffect
             }
@@ -291,37 +292,24 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
                 aktivitaet?.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 8)
             NavDienst.starten(context, NavPlan(r, punkte, routen.mittel, routen.meiden), messen.value.navsim)
         }
+        // Kamera folgt der Fahrt selbst (Michelle 0.1.59: TRACKING_GPS folgte der Simulation nicht): geneigt,
+        // Fahrtrichtung oben, Standort im unteren Teil; der Punkt der Standortanzeige weicht dem Navigationspfeil
         var navLief by remember { mutableStateOf(false) }
-        LaunchedEffect(nav != null, stil) {
+        LaunchedEffect(nav) {
             val k = karte ?: return@LaunchedEffect
-            val komponente = k.locationComponent
-            if (!komponente.isLocationComponentActivated) return@LaunchedEffect
-            if (nav != null) {
-                navLief = true
-                komponente.renderMode = org.maplibre.android.location.modes.RenderMode.GPS
-                komponente.cameraMode = org.maplibre.android.location.modes.CameraMode.TRACKING_GPS
-                komponente.zoomWhileTracking(16.5)
-                komponente.tiltWhileTracking(45.0)
-                // Standort im unteren Drittel, Platz für das Banner oben
-                k.animateCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder(k.cameraPosition)
-                    .padding(0.0, with(dichte) { 220.dp.toPx() }.toDouble(), 0.0, 0.0).build()), 500)
+            val st = nav
+            val komponente = k.locationComponent.takeIf { it.isLocationComponentActivated }
+            if (st != null) {
+                if (!navLief) { navLief = true; @Suppress("MissingPermission") komponente?.isLocationComponentEnabled = false }
+                k.easeCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder()
+                    .target(LatLng(st.lat, st.lon)).zoom(16.5).tilt(45.0).bearing(st.richtung.toDouble())
+                    .padding(0.0, with(dichte) { 260.dp.toPx() }.toDouble(), 0.0, 0.0).build()), 1000, false)
             } else if (navLief) {
                 navLief = false
-                komponente.cameraMode = org.maplibre.android.location.modes.CameraMode.NONE
-                komponente.renderMode = org.maplibre.android.location.modes.RenderMode.COMPASS
+                @Suppress("MissingPermission") komponente?.isLocationComponentEnabled = true
                 k.animateCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder(k.cameraPosition)
-                    .tilt(0.0).padding(0.0, 0.0, 0.0, 0.0).build()), 500)
+                    .tilt(0.0).bearing(0.0).padding(0.0, 0.0, 0.0, 0.0).build()), 500)
             }
-        }
-        // Simulation: Standortpunkt folgt der simulierten Fahrt
-        LaunchedEffect(nav) {
-            val st = nav ?: return@LaunchedEffect
-            if (!st.simuliert) return@LaunchedEffect
-            val komponente = karte?.locationComponent ?: return@LaunchedEffect
-            if (!komponente.isLocationComponentActivated) return@LaunchedEffect
-            komponente.forceLocationUpdate(android.location.Location("sim").apply {
-                latitude = st.lat; longitude = st.lon; bearing = st.richtung; accuracy = 5f; time = System.currentTimeMillis()
-            })
         }
         // Ortskarte zu: Kamera-Polster unten wieder weg, sonst bleibt die Kartenmitte verschoben
         LaunchedEffect(suche.gewaehlt) {

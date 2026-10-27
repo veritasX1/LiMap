@@ -36,6 +36,8 @@ data class NavStand(
     val plan: NavPlan,
     val lat: Double, val lon: Double, val richtung: Float,
     val manoever: Int, val bisManoever: Double,
+    /** Lage auf der Linie für den abgesetzten, schon gefahrenen Teil. */
+    val segment: Int = 0,
     val restMeter: Double, val restSekunden: Double,
     val neuBerechnung: Boolean = false,
     val angekommen: Boolean = false,

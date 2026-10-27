@@ -28,4 +28,15 @@ class RoutingTest {
         assertEquals("4,2 km", Routing.strecke(4200.0))
         assertEquals("82 km", Routing.strecke(82_200.0))
     }
+
+    /** Michelle 0.1.59: „Rechts“ groß mitten im Satz, „In 40 Meter“. Beispiele aus echten Valhalla-Ansagen. */
+    @Test
+    fun deutscheAnsagen() {
+        assertEquals("Rechts auf Kaistraße abbiegen. Dann rechts abbiegen.", Routing.deutsch("Rechts auf Kaistraße abbiegen. Dann Rechts abbiegen."))
+        assertEquals("Dann nach links eine Kehrtwende machen.", Routing.deutsch("Dann Nach links eine Kehrtwende machen."))
+        assertEquals("Bei der Gabelung nach rechts abbiegen.", Routing.deutsch("Bei der Gabelung nach Rechts abbiegen."))
+        assertEquals("In 400 Metern rechts abbiegen.", Routing.deutsch("In 400 Meter, Rechts abbiegen."))
+        assertEquals("In einem Kilometer links abbiegen.", Routing.deutsch("In 1 Kilometer, Links abbiegen."))
+        assertEquals("Links der Au folgen.", Routing.deutsch("Links der Au folgen."))
+    }
 }

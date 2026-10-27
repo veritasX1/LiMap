@@ -141,11 +141,11 @@ class Routing(private val context: Context) {
                 val x = m.getJSONObject(j)
                 val namen = x.optJSONArray("street_names")?.let { n -> List(n.length()) { n.getString(it) } } ?: emptyList()
                 manoever += Manoever(
-                    x.getString("instruction"), x.optDouble("length") * 1000, x.optDouble("time"), x.optInt("type"), namen,
+                    deutsch(x.getString("instruction")), x.optDouble("length") * 1000, x.optDouble("time"), x.optInt("type"), namen,
                     beginn = versatz + x.optInt("begin_shape_index"), abschnitt = i,
-                    ankuendigung = x.optString("verbal_transition_alert_instruction").ifBlank { null },
-                    ansage = x.optString("verbal_pre_transition_instruction").ifBlank { null },
-                    danach = x.optString("verbal_post_transition_instruction").ifBlank { null },
+                    ankuendigung = x.optString("verbal_transition_alert_instruction").ifBlank { null }?.let(::deutsch),
+                    ansage = x.optString("verbal_pre_transition_instruction").ifBlank { null }?.let(::deutsch),
+                    danach = x.optString("verbal_post_transition_instruction").ifBlank { null }?.let(::deutsch),
                 )
             }
         }
@@ -180,6 +180,16 @@ class Routing(private val context: Context) {
             }
             return aus
         }
+
+        /**
+         * Valhallas deutsche Texte glätten (Michelle 0.1.59): „Dann Rechts abbiegen“, „nach Links“ → klein;
+         * „In 400 Meter, Rechts abbiegen“ → „In 400 Metern rechts abbiegen“; „In 1 Kilometer“ → „In einem Kilometer“.
+         */
+        fun deutsch(text: String): String = text
+            .replace(Regex("(?<=(?:Dann|dann|nach|Nach|,) )(Rechts|Links|Nach|Geradeaus|Halb|Scharf|Leicht)\\b")) { it.value.lowercase() }
+            .replace(Regex("\\bIn 1 Kilometer\\b,?")) { "In einem Kilometer" }
+            .replace(Regex("\\bIn ([0-9]+(?:[,.][0-9]+)?) (Meter|Kilometer)\\b,?")) { "In ${it.groupValues[1]} ${it.groupValues[2]}n" }
+            .replace(Regex("(?<=\\b(?:Metern|Kilometern|Kilometer)) (Rechts|Links|Geradeaus|Halb|Scharf|Leicht)\\b")) { " " + it.groupValues[1].lowercase() }
 
         /** „1 Std. 5 Min.“ / „12 Min.“ wie Apple. */
         fun dauer(sekunden: Double): String {

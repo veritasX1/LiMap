@@ -61,7 +61,12 @@ class NavDienst : Service(), TextToSpeech.OnInitListener {
     private var simuliert = false
     private var simMeter = 0.0
 
-    private val hoerer = LocationListener { ort -> neuerOrt(ort.latitude, ort.longitude, ort.bearing, ort.speed, ort.accuracy) }
+    /** Fahrtrichtung; im Stand liefert GPS keine, dann bleibt die letzte. */
+    private var richtungAlt = 0f
+    private val hoerer = LocationListener { ort ->
+        if (ort.hasBearing() && ort.speed > 1f) richtungAlt = ort.bearing
+        neuerOrt(ort.latitude, ort.longitude, richtungAlt, ort.speed, ort.accuracy)
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -84,7 +89,13 @@ class NavDienst : Service(), TextToSpeech.OnInitListener {
         wartend = null
         simuliert = intent?.getBooleanExtra("sim", false) == true
         starten(p)
-        startForeground(MITTEILUNG, mitteilung("Navigation läuft"), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+        try {
+            startForeground(MITTEILUNG, mitteilung("Navigation läuft"), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+        } catch (e: SecurityException) {
+            // Ohne Ortungsrecht kein Standort-Vordergrunddienst (Michelle 0.1.59); die App fragt vorher
+            Log.w(TAG, "keine Navigation ohne Ortung: ${e.message}")
+            Navigation._stand.value = null; stopSelf(); return START_NOT_STICKY
+        }
         val lm = getSystemService(LocationManager::class.java)
         lm.removeUpdates(hoerer)
         if (simuliert) haupt.post(simSchritt)
@@ -114,7 +125,7 @@ class NavDienst : Service(), TextToSpeech.OnInitListener {
         val rest = (s.laenge - lage.entlang).coerceAtLeast(0.0)
         val angekommen = rest < 25.0 && idx == p.route.manoever.lastIndex
         Navigation._stand.value = NavStand(
-            p, lat, lon, richtung, idx, bis, rest, s.restSekunden(lage.entlang),
+            p, lat, lon, richtung, idx, bis, lage.segment, rest, s.restSekunden(lage.entlang),
             neuBerechnung = rechnet, angekommen = angekommen, simuliert = simuliert,
         )
         mitteilungAktualisieren()

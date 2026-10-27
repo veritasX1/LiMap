@@ -190,7 +190,7 @@ object RoutenLinie {
     private const val LINIE = "route-linie"
     private const val START = "route-start"
 
-    fun zeigen(stil: Style, routen: List<Route>, gewaehlt: Int, farbe: String, dunkel: Boolean, marken: List<Startpunkt>) {
+    fun zeigen(stil: Style, routen: List<Route>, gewaehlt: Int, farbe: String, dunkel: Boolean, marken: List<Startpunkt>, nav: NavStand? = null) {
         if (!stil.isFullyLoaded) return
         val quelle = stil.getSourceAs<GeoJsonSource>(QUELLE) ?: GeoJsonSource(QUELLE).also { stil.addSource(it) }
         if (stil.getLayer(LINIE) == null) {
@@ -225,11 +225,61 @@ object RoutenLinie {
         stil.getLayer(ALTERNATIVE)?.setProperties(lineColor(farbe), lineOpacity(0.45f))
         // Gewählte zuletzt, damit sie über den Alternativen liegt
         val reihenfolge = routen.indices.sortedBy { it == gewaehlt }
-        quelle.setGeoJson(FeatureCollection.fromFeatures(reihenfolge.map { i ->
-            Feature.fromGeometry(LineString.fromLngLats(routen[i].punkte.map { Point.fromLngLat(it[1], it[0]) }))
-                .apply { addBooleanProperty("gewaehlt", i == gewaehlt) }
+        fun linie(punkte: List<DoubleArray>) = LineString.fromLngLats(punkte.map { Point.fromLngLat(it[1], it[0]) })
+        if (nav != null && routen.size == 1) {
+            // Während der Navigation: gefahrener Teil grau (als „Alternative“-Ebene), Rest in der Routenfarbe (Apple)
+            val p = routen[0].punkte
+            val hier = doubleArrayOf(nav.lat, nav.lon)
+            val k = nav.segment.coerceIn(0, (p.size - 2).coerceAtLeast(0))
+            val gefahren = p.subList(0, k + 1) + listOf(hier)
+            val rest = listOf(hier) + p.subList((k + 1).coerceAtMost(p.size), p.size)
+            quelle.setGeoJson(FeatureCollection.fromFeatures(listOfNotNull(
+                Feature.fromGeometry(linie(gefahren)).apply { addBooleanProperty("gewaehlt", false) }.takeIf { gefahren.size >= 2 },
+                Feature.fromGeometry(linie(rest)).apply { addBooleanProperty("gewaehlt", true) }.takeIf { rest.size >= 2 },
+            )))
+            stil.getLayer(ALTERNATIVE)?.setProperties(lineColor(if (dunkel) "#636366" else "#AEAEB2"), lineOpacity(0.9f))
+        } else quelle.setGeoJson(FeatureCollection.fromFeatures(reihenfolge.map { i ->
+            Feature.fromGeometry(linie(routen[i].punkte)).apply { addBooleanProperty("gewaehlt", i == gewaehlt) }
         }))
+        pfeil(stil, nav)
     }
+}
+
+/** Navigationspfeil (216a2dc7): blauer Kreis mit weißem Pfeil in Fahrtrichtung, flach auf der Karte. */
+private const val PFEIL = "nav-pfeil"
+
+private fun pfeil(stil: Style, nav: NavStand?) {
+    val quelle = stil.getSourceAs<GeoJsonSource>(PFEIL) ?: GeoJsonSource(PFEIL).also { stil.addSource(it) }
+    if (stil.getImage(PFEIL) == null) stil.addImage(PFEIL, pfeilBild())
+    if (stil.getLayer(PFEIL) == null) stil.addLayer(
+        org.maplibre.android.style.layers.SymbolLayer(PFEIL, PFEIL).withProperties(
+            org.maplibre.android.style.layers.PropertyFactory.iconImage(PFEIL),
+            org.maplibre.android.style.layers.PropertyFactory.iconRotate(Expression.get("richtung")),
+            org.maplibre.android.style.layers.PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
+            org.maplibre.android.style.layers.PropertyFactory.iconPitchAlignment(Property.ICON_PITCH_ALIGNMENT_MAP),
+            org.maplibre.android.style.layers.PropertyFactory.iconAllowOverlap(true),
+            org.maplibre.android.style.layers.PropertyFactory.iconIgnorePlacement(true),
+        )
+    )
+    quelle.setGeoJson(FeatureCollection.fromFeatures(listOfNotNull(nav?.let {
+        Feature.fromGeometry(Point.fromLngLat(it.lon, it.lat)).apply { addNumberProperty("richtung", it.richtung) }
+    })))
+}
+
+private fun pfeilBild(): android.graphics.Bitmap {
+    val g = 96
+    val b = android.graphics.Bitmap.createBitmap(g, g, android.graphics.Bitmap.Config.ARGB_8888)
+    val c = android.graphics.Canvas(b)
+    val m = g / 2f
+    val farbe = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    farbe.color = 0x40000000; c.drawCircle(m, m + 2, m - 4, farbe)
+    farbe.color = 0xFFFFFFFF.toInt(); c.drawCircle(m, m, m - 6, farbe)
+    farbe.color = 0xFF007AFF.toInt(); c.drawCircle(m, m, m - 12, farbe)
+    farbe.color = 0xFFFFFFFF.toInt()
+    c.drawPath(android.graphics.Path().apply {
+        moveTo(m, m - 22); lineTo(m + 16, m + 18); lineTo(m, m + 9); lineTo(m - 16, m + 18); close()
+    }, farbe)
+    return b
 }
 
 /** Blauer Routenknopf der Ortskarte wie Apple: Verkehrsmittel und Fahrzeit, sonst nur „Route“. */
