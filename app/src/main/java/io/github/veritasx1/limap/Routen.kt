@@ -120,7 +120,7 @@ object RoutenLinie {
             val rund = arrayOf(lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND))
             // Unter der Nadel des Ziels, damit sie lesbar bleibt
             val unter = "auswahl-nadel".takeIf { stil.getLayer(it) != null }
-            fun dazu(ebene: LineLayer) = if (unter != null) stil.addLayerBelow(ebene, unter) else stil.addLayer(ebene)
+            fun dazu(ebene: org.maplibre.android.style.layers.Layer) = if (unter != null) stil.addLayerBelow(ebene, unter) else stil.addLayer(ebene)
             dazu(LineLayer(ALTERNATIVE, QUELLE).withFilter(Expression.not(gewaehltFilter)).withProperties(*rund, lineWidth(breite)))
             dazu(LineLayer(RAND, QUELLE).withFilter(gewaehltFilter).withProperties(*rund, lineWidth(randBreite)))
             dazu(LineLayer(LINIE, QUELLE).withFilter(gewaehltFilter).withProperties(*rund, lineWidth(breite)))
