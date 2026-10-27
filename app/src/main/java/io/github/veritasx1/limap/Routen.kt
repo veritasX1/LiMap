@@ -19,6 +19,7 @@ package io.github.veritasx1.limap
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -528,14 +529,24 @@ private fun ZeitplanZeile(z: RoutenZustand, dunkel: Boolean) {
         )
     }
     // Zeitwähler direkt im Blatt wie Apple (Michelle 0.1.56: Android-Zifferblatt mit ABBRECHEN/OK)
-    if (z.zeitplan != Zeitplan.JETZT && uhrOffen) Row(
-        Modifier.padding(top = 8.dp).fillMaxWidth().background(feld, RoundedCornerShape(12.dp)),
-        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
+    // Aufgeklappt ins Bild scrollen (Michelle 0.1.57: lag in der mittleren Stufe in der Gestenzone)
+    val sicht = androidx.compose.runtime.remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    androidx.compose.runtime.LaunchedEffect(uhrOffen, z.zeitplan) {
+        if (uhrOffen && z.zeitplan != Zeitplan.JETZT) { kotlinx.coroutines.delay(50); sicht.bringIntoView() }
+    }
+    if (z.zeitplan != Zeitplan.JETZT && uhrOffen) Box(
+        Modifier.padding(top = 8.dp, bottom = 48.dp).fillMaxWidth()
+            .bringIntoViewRequester(sicht)
+            .background(feld, RoundedCornerShape(12.dp)),
+        contentAlignment = Alignment.Center,
     ) {
-        Uhrrad(24, z.uhrzeit / 60, "Stunde", text, grau) { z.uhrzeit = it * 60 + z.uhrzeit % 60 }
-        BasicText(":", style = TextStyle(color = text, fontSize = 22.sp))
-        Uhrrad(60, z.uhrzeit % 60, "Minute", text, grau) { z.uhrzeit = z.uhrzeit / 60 * 60 + it }
+        // Graues Auswahlband hinter der mittleren Zeile wie iOS
+        Box(Modifier.padding(horizontal = 12.dp).fillMaxWidth().height(34.dp).background(feld, RoundedCornerShape(8.dp)))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Uhrrad(24, z.uhrzeit / 60, "Stunde", text, grau) { z.uhrzeit = it * 60 + z.uhrzeit % 60 }
+            BasicText(":", style = TextStyle(color = text, fontSize = 22.sp))
+            Uhrrad(60, z.uhrzeit % 60, "Minute", text, grau) { z.uhrzeit = z.uhrzeit / 60 * 60 + it }
+        }
     }
     if (z.zeitplan != Zeitplan.JETZT) BasicText(
         "Geschätzt ohne Verkehrslage.", Modifier.padding(top = 4.dp), style = TextStyle(color = grau, fontSize = 13.sp),
