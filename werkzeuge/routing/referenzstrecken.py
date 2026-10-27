@@ -5,7 +5,7 @@ import json, sys, time
 from valhalla import Actor
 
 ORTE = {
-    "Kiel Hbf": (54.3150, 10.1320), "Lübeck Holstentor": (53.8665, 10.6797), "Hamburg Hbf (Rand)": (53.5530, 10.0060),
+    "Kiel Hbf": (54.3150, 10.1320), "Lübeck Holstentor": (53.8665, 10.6797), "Elmshorn Bahnhof": (53.7543, 9.6536),
     "Flensburg ZOB": (54.7836, 9.4343), "Husum Bahnhof": (54.4727, 9.0598), "Heide Marktplatz": (54.1961, 9.0985),
     "Neumünster Großflecken": (54.0731, 9.9851), "Itzehoe Bahnhof": (53.9238, 9.5106), "Schleswig Dom": (54.5137, 9.5698),
     "Rendsburg Schiffbrücke": (54.3058, 9.6656), "Eckernförde Hafen": (54.4692, 9.8380), "Plön Schloss": (54.1600, 10.4210),
@@ -14,8 +14,8 @@ ORTE = {
 }
 STRECKEN = [
     ("Kiel Hbf", "Lübeck Holstentor", "auto", None),
-    ("Kiel Hbf", "Hamburg Hbf (Rand)", "auto", None),
-    ("Kiel Hbf", "Hamburg Hbf (Rand)", "auto", "use_highways"),
+    ("Kiel Hbf", "Elmshorn Bahnhof", "auto", None),
+    ("Kiel Hbf", "Elmshorn Bahnhof", "auto", "use_highways"),
     ("Flensburg ZOB", "Husum Bahnhof", "auto", None),
     ("Heide Marktplatz", "Neumünster Großflecken", "auto", None),
     ("Itzehoe Bahnhof", "Schleswig Dom", "auto", None),
