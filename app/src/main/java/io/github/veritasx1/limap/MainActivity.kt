@@ -190,6 +190,9 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
     val routen = remember { RoutenZustand() }
     // Höhe der Ortskarte in px, damit Routen über ihr eingepasst werden
     var kartePolster by remember { mutableStateOf(0.0) }
+    // Navigation (216a2dc7), geschrieben vom NavDienst
+    val nav by Navigation.stand.collectAsState()
+    val ton by Navigation.ton.collectAsState()
     LaunchedEffect(suchIndex) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { suchIndex.aufwaermen() } }
 
     androidx.compose.runtime.CompositionLocalProvider(LocalKraeftigesGlas provides modus.farben(systemDunkel).kraeftigesGlas) {
@@ -272,8 +275,6 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
                 listOfNotNull(routen.start) + routen.stopps)
         }
         // Navigation (216a2dc7): „Los“ startet den Dienst; solange er läuft, folgt die Kamera dem Standort
-        val nav by Navigation.stand.collectAsState()
-        val ton by Navigation.ton.collectAsState()
         LaunchedEffect(routen.los) {
             val r = routen.los ?: return@LaunchedEffect
             routen.los = null
