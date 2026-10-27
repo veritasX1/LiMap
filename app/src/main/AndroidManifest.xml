@@ -17,7 +17,7 @@
     <!-- Sprachausgabe (216a2dc7): ab Android 11 sieht die App die TTS-Engines (Supertonic u. a.) nur so -->
     <queries>
         <intent>
-            <action android:name="android.speech.tts.TTS_SERVICE" />
+            <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
     </queries>
 
