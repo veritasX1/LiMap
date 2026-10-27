@@ -187,8 +187,12 @@ class Routing(private val context: Context) {
          */
         fun deutsch(text: String): String = text
             .replace(Regex("(?<=(?:Dann|dann|nach|Nach|,) )(Rechts|Links|Nach|Geradeaus|Halb|Scharf|Leicht)\\b")) { it.value.lowercase() }
-            .replace(Regex("\\bIn 1 Kilometer\\b,?")) { "In einem Kilometer" }
-            .replace(Regex("\\bIn ([0-9]+(?:[,.][0-9]+)?) (Meter|Kilometer)\\b,?")) { "In ${it.groupValues[1]} ${it.groupValues[2]}n" }
+            // „Dann, in 40 Meter, rechts“ → „Dann in 40 Metern rechts“ (Michelle 0.1.60)
+            .replace(Regex("\\b(Dann|dann), (?=[Ii]n )")) { it.groupValues[1] + " " }
+            .replace(Regex("\\b([Ii]n) 1 Kilometer\\b,?")) { "${it.groupValues[1]} einem Kilometer" }
+            .replace(Regex("\\b([Ii]n) ([0-9]+(?:[,.][0-9]+)?) (Meter|Kilometer)\\b,?")) { "${it.groupValues[1]} ${it.groupValues[2]} ${it.groupValues[3]}n" }
+            // „auf Ringstraße, K 29“ → „auf Ringstraße (K 29)“; gesprochen ohne Klammer (NavDienst)
+            .replace(Regex("(?<= auf [^,.()]{2,60}), ((?:[ABKL]|St|B|E) [0-9]+[a-z]?)\\b")) { " (${it.groupValues[1]})" }
             .replace(Regex("(?<=\\b(?:Metern|Kilometern|Kilometer)) (Rechts|Links|Geradeaus|Halb|Scharf|Leicht)\\b")) { " " + it.groupValues[1].lowercase() }
 
         /** „1 Std. 5 Min.“ / „12 Min.“ wie Apple. */

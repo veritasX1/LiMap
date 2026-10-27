@@ -89,7 +89,7 @@ fun NavBanner(st: NavStand, modifier: Modifier = Modifier) {
 
 /** Fahrtkarte unten: Ankunft, Restzeit und -strecke, Ton an/aus, „Beenden“ (rot) wie Apple. */
 @Composable
-fun NavKarte(st: NavStand, ton: Boolean, dunkel: Boolean, tonUmschalten: () -> Unit, beenden: () -> Unit, modifier: Modifier = Modifier) {
+fun NavKarte(st: NavStand, ton: Boolean, dunkel: Boolean, tonUmschalten: () -> Unit, beenden: () -> Unit, modifier: Modifier = Modifier, hinweis: String? = null) {
     val text = Color(if (dunkel) 0xFFFFFFFF else 0xFF000000)
     val grau = Color(if (dunkel) 0xFF98989F else 0xFF6E6E73)
     val ankunft = java.time.LocalTime.now().plusSeconds(st.restSekunden.toLong()).let { "%02d:%02d".format(it.hour, it.minute) }
@@ -105,6 +105,7 @@ fun NavKarte(st: NavStand, ton: Boolean, dunkel: Boolean, tonUmschalten: () -> U
                 "Ankunft · ${Routing.dauer(st.restSekunden)} · ${Routing.strecke(st.restMeter)}" + if (st.simuliert) " · Simulation" else "",
                 style = TextStyle(color = grau, fontSize = 15.sp),
             )
+            if (hinweis != null) BasicText(hinweis, style = TextStyle(color = Color(if (dunkel) 0xFFFF9F0A else 0xFFC93400), fontSize = 13.sp))
         }
         // Ton an/aus
         Box(

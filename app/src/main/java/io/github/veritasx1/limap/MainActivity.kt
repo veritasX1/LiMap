@@ -193,6 +193,7 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
     // Navigation (216a2dc7), geschrieben vom NavDienst
     val nav by Navigation.stand.collectAsState()
     val ton by Navigation.ton.collectAsState()
+    val sprachHinweis by Navigation.sprache.collectAsState()
     LaunchedEffect(suchIndex) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { suchIndex.aufwaermen() } }
 
     androidx.compose.runtime.CompositionLocalProvider(LocalKraeftigesGlas provides modus.farben(systemDunkel).kraeftigesGlas) {
@@ -284,12 +285,16 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
                 android.content.pm.PackageManager.PERMISSION_GRANTED
             // Auch die Simulation braucht die Ortung: der Dienst ist vom Typ „location“ (Michelle 0.1.59: Absturz)
             if (!gps) {
+                // Hinweis bleibt in der Routenkarte stehen, auch nach „Nicht zulassen“ (Michelle 0.1.60)
+                routen.hinweis = "Für die Navigation braucht LiMap den genauen Standort. Bitte „Bei Nutzung der App“ erlauben" +
+                    " – oder in den Einstellungen unter Apps › LiMap › Berechtigungen."
                 aktivitaet?.requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION), 7)
                 return@LaunchedEffect
             }
             if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(
                     context, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
                 aktivitaet?.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 8)
+            routen.hinweis = null
             NavDienst.starten(context, NavPlan(r, punkte, routen.mittel, routen.meiden), messen.value.navsim)
         }
         // Kamera folgt der Fahrt selbst (Michelle 0.1.59: TRACKING_GPS folgte der Simulation nicht): geneigt,
@@ -449,6 +454,7 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
                 st, ton, dunkel,
                 tonUmschalten = { Navigation.ton.value = !Navigation.ton.value },
                 beenden = { NavDienst.beenden(context) },
+                hinweis = sprachHinweis,
                 modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp),
             )
         }

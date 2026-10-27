@@ -73,13 +73,43 @@ class NavDienst : Service(), TextToSpeech.OnInitListener {
     override fun onCreate() {
         super.onCreate()
         routing = Routing(this)
-        tts = TextToSpeech(this, this)
+        sprachausgabeAnlegen()
+    }
+
+    /**
+     * Sprachausgabe mit der System-Standard-Engine (bei Olaf Supertonic, offline). Michelle 0.1.60: nie „bereit“,
+     * keine Bindung – daher jeder Schritt im Log und die Engine ausdrücklich gewählt; nach 8 s ohne Antwort Hinweis.
+     */
+    private fun sprachausgabeAnlegen() {
+        val standard = android.provider.Settings.Secure.getString(contentResolver, "tts_default_synth")
+        val vorhanden = packageManager.queryIntentServices(Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE), 0)
+            .map { it.serviceInfo.packageName }
+        val engine = standard?.takeIf { it in vorhanden } ?: vorhanden.firstOrNull()
+        Log.i(TAG, "Sprachausgabe anlegen: Standard=$standard, gefunden=$vorhanden, nehme=$engine")
+        Navigation.sprache.value = "Sprachausgabe startet …"
+        tts = try {
+            TextToSpeech(applicationContext, this, engine)
+        } catch (e: Exception) {
+            Log.e(TAG, "TextToSpeech nicht anlegbar", e); null
+        }
+        haupt.postDelayed({
+            if (!ttsBereit) {
+                Log.w(TAG, "Sprachausgabe: nach 8 s kein onInit")
+                Navigation.sprache.value = "Sprachausgabe antwortet nicht"
+            }
+        }, 8000)
     }
 
     override fun onInit(status: Int) {
-        val t = tts ?: return
-        ttsBereit = status == TextToSpeech.SUCCESS && t.setLanguage(Locale.GERMANY) >= TextToSpeech.LANG_AVAILABLE
-        Log.i(TAG, "Sprachausgabe ${if (ttsBereit) "bereit (${t.defaultEngine})" else "nicht verfügbar"}")
+        val t = tts
+        Log.i(TAG, "Sprachausgabe onInit status=$status (0 = SUCCESS), Engine=${t?.defaultEngine}")
+        if (t == null || status != TextToSpeech.SUCCESS) {
+            Navigation.sprache.value = "Sprachausgabe nicht verfügbar"; return
+        }
+        val sprache = t.setLanguage(Locale.GERMANY)
+        ttsBereit = sprache >= TextToSpeech.LANG_AVAILABLE
+        Log.i(TAG, "Sprachausgabe ${if (ttsBereit) "bereit" else "ohne Deutsch"} (setLanguage=$sprache, Stimme=${t.voice?.name})")
+        Navigation.sprache.value = if (ttsBereit) null else "Keine deutsche Stimme"
     }
 
     @SuppressLint("MissingPermission") // gestartet nur mit erteilter ACCESS_FINE_LOCATION
@@ -185,9 +215,12 @@ class NavDienst : Service(), TextToSpeech.OnInitListener {
 
     private fun sprechen(text: String?) {
         if (text.isNullOrBlank()) return
-        Log.i(TAG, "Ansage: $text")
+        // Straßennummern in Klammern nicht vorlesen („Ringstraße (K 29)“ → „Ringstraße“)
+        val gesprochen = text.replace(Regex(" \\([A-Z][A-Za-z]? [0-9]+[a-z]?\\)"), "")
+        Log.i(TAG, "Ansage${if (!ttsBereit) " (stumm, Sprachausgabe nicht bereit)" else if (!Navigation.ton.value) " (Ton aus)" else ""}: $gesprochen")
         if (!Navigation.ton.value || !ttsBereit) return
-        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "limap-nav")
+        val r = tts?.speak(gesprochen, TextToSpeech.QUEUE_FLUSH, null, "limap-nav")
+        if (r != TextToSpeech.SUCCESS) Log.w(TAG, "speak() = $r")
     }
 
     private fun mitteilung(text: String): Notification {

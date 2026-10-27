@@ -38,5 +38,8 @@ class RoutingTest {
         assertEquals("In 400 Metern rechts abbiegen.", Routing.deutsch("In 400 Meter, Rechts abbiegen."))
         assertEquals("In einem Kilometer links abbiegen.", Routing.deutsch("In 1 Kilometer, Links abbiegen."))
         assertEquals("Links der Au folgen.", Routing.deutsch("Links der Au folgen."))
+        // Michelle 0.1.60
+        assertEquals("Dann in 40 Metern rechts auf Kaistraße abbiegen.", Routing.deutsch("Dann, in 40 Meter, Rechts auf Kaistraße abbiegen."))
+        assertEquals("Links auf Ringstraße (K 29) abbiegen.", Routing.deutsch("Links auf Ringstraße, K 29 abbiegen."))
     }
 }

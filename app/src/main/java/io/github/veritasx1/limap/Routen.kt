@@ -127,6 +127,8 @@ class RoutenZustand {
     var vorschau by mutableStateOf<Route?>(null)
     /** Gewählte „Meiden“-Optionen (alle Verkehrsmittel, je nur die passenden wirken). */
     var meiden by mutableStateOf<Set<Meiden>>(emptySet())
+    /** Hinweis in der Routenkarte (z. B. fehlende Ortung für „Los“), null = keiner. */
+    var hinweis by mutableStateOf<String?>(null)
     /** „Los“ gedrückt: diese Route soll navigiert werden (MainActivity startet den Dienst). */
     var los by mutableStateOf<Route?>(null)
     /** Wegbeschreibung der gewählten Route aufgeklappt. */
@@ -178,7 +180,7 @@ class RoutenZustand {
 
     fun beenden() {
         ziel = null; start = null; stopps = emptyList(); zielUeber = null; wahl = null
-        routen = emptyList(); gewaehlt = 0; schritte = false; zeitplan = Zeitplan.JETZT
+        routen = emptyList(); gewaehlt = 0; schritte = false; zeitplan = Zeitplan.JETZT; hinweis = null
     }
 }
 
@@ -361,6 +363,9 @@ fun RoutenInhalt(z: RoutenZustand, ziel: Treffer, dunkel: Boolean, schliessen: @
             !z.rechnet && z.routen.isEmpty() && z.start != null -> BasicText(
                 "Keine Route gefunden.", Modifier.padding(top = 18.dp), style = TextStyle(color = text, fontSize = 17.sp),
             )
+        }
+        z.hinweis?.let {
+            BasicText(it, Modifier.padding(top = 12.dp), style = TextStyle(color = Color(if (dunkel) 0xFFFF9F0A else 0xFFC93400), fontSize = 15.sp))
         }
         // Apple: „Keine Route ohne Fähren gefunden“, wenn alle Vorschläge das Gemiedene enthalten (Michelle 0.1.53: Niebüll → Wyk)
         z.meiden.filter { m -> m.mittel == z.mittel && z.routen.isNotEmpty() && z.routen.all { m.verletzt(it) } }.forEach { m ->

@@ -152,4 +152,6 @@ object Navigation {
     val stand: StateFlow<NavStand?> = _stand
     /** Sprachausgabe an/aus (Apple: Lautsprecher-Knopf). */
     val ton = MutableStateFlow(true)
+    /** Hinweis zur Sprachausgabe für die Fahrtkarte; null = alles gut. */
+    val sprache = MutableStateFlow<String?>(null)
 }
