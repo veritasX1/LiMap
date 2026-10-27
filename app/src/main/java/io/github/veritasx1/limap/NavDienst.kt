@@ -222,7 +222,8 @@ class NavDienst : Service(), TextToSpeech.OnInitListener {
             }.getOrNull()
             haupt.post {
                 rechnet = false; abseits = 0
-                Log.i(TAG, "Neuberechnung in ${android.os.SystemClock.uptimeMillis() - start} ms: ${neu?.let { Routing.strecke(it.meter) }}")
+                // Anzahl aktiver Sperren, damit „bleibt gesperrt“ nachprüfbar ist (Michelle 0.1.70)
+                Log.i(TAG, "Neuberechnung in ${android.os.SystemClock.uptimeMillis() - start} ms mit ${sperren.size} Sperre(n) ${sperren.joinToString { "%.5f,%.5f".format(java.util.Locale.ROOT, it.first, it.second) }}: ${neu?.let { Routing.strecke(it.meter) }}")
                 if (neu != null && plan === p) {
                     starten(NavPlan(neu, listOf(Startpunkt("Mein Standort", lat, lon, true)) + offen, p.mittel, p.meiden))
                     neu.manoever.getOrNull(1)?.let { sprechen(it.ankuendigung ?: it.text) }
@@ -278,7 +279,7 @@ class NavDienst : Service(), TextToSpeech.OnInitListener {
                     return@post
                 }
                 sperren += e.first; sperreSeit = android.os.SystemClock.uptimeMillis()
-                Log.i(TAG, "Hindernis bei ${e.first}: neue Route ${Routing.strecke(e.second.meter)}, ${Routing.dauer(e.second.sekunden)}")
+                Log.i(TAG, "Hindernis bei ${e.first}: jetzt ${sperren.size} Sperre(n), neue Route ${Routing.strecke(e.second.meter)}, ${Routing.dauer(e.second.sekunden)}")
                 starten(NavPlan(e.second, listOf(Startpunkt("Mein Standort", lat, lon, true)) + offen, p.mittel, p.meiden))
                 neuerOrt(lat, lon, st.richtung, 0f, 5f)
                 e.second.manoever.getOrNull(0)?.let { sprechen(it.ansage ?: it.text) }
@@ -290,6 +291,7 @@ class NavDienst : Service(), TextToSpeech.OnInitListener {
     private fun rueckgaengig() {
         if (sperren.isEmpty()) return
         sperren.removeAt(sperren.lastIndex); sperreSeit = 0L
+        Log.i(TAG, "Rückgängig: noch ${sperren.size} Sperre(n)")
         val st = Navigation.stand.value ?: return
         sprechen("Sperre aufgehoben.", verwerfen = true)
         neuBerechnen(st.lat, st.lon, st.richtung)
