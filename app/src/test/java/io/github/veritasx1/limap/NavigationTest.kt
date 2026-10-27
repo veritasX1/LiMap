@@ -51,4 +51,14 @@ class NavigationTest {
         assertEquals("In 2 Kilometern", Ansagen.entfernung(2040.0))
         assertEquals("In 1,5 Kilometern", Ansagen.entfernung(1480.0))
     }
+
+    /** 9d9e208d: Tempolimit nur, wo maxspeed bekannt ist; unbegrenzt = -1. */
+    @Test
+    fun tempolimitNurBekannt() {
+        val r = route.copy(tempo = listOf(Tempo(0, 1, 50), Tempo(1, 2, -1)))
+        assertEquals(50, r.tempoBei(0))
+        assertEquals(-1, r.tempoBei(1))
+        assertEquals(null, r.tempoBei(5))
+        assertEquals(null, route.tempoBei(0))
+    }
 }

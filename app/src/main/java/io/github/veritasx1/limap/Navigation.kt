@@ -44,6 +44,8 @@ data class NavStand(
     val simuliert: Boolean = false,
 ) {
     val naechstes: Manoever? get() = plan.route.manoever.getOrNull(manoever)
+    /** Tempolimit hier (km/h, -1 = unbegrenzt), null = nicht bekannt – dann nichts anzeigen (9d9e208d). */
+    val tempolimit: Int? get() = plan.route.tempoBei(segment)
 }
 
 /**
@@ -152,6 +154,20 @@ object Navigation {
     val stand: StateFlow<NavStand?> = _stand
     /** Sprachausgabe an/aus (Apple: Lautsprecher-Knopf). */
     val ton = MutableStateFlow(true)
+    /** Spurpfeile und Tempolimit einzeln abschaltbar (9d9e208d); gespeichert in den App-Einstellungen. */
+    val spuren = MutableStateFlow(true)
+    val tempo = MutableStateFlow(true)
+
+    fun laden(context: android.content.Context) {
+        val e = context.getSharedPreferences("navigation", android.content.Context.MODE_PRIVATE)
+        spuren.value = e.getBoolean("spuren", true); tempo.value = e.getBoolean("tempo", true)
+    }
+
+    fun speichern(context: android.content.Context) {
+        context.getSharedPreferences("navigation", android.content.Context.MODE_PRIVATE).edit()
+            .putBoolean("spuren", spuren.value).putBoolean("tempo", tempo.value).apply()
+    }
+
     /** Hinweis zur Sprachausgabe für die Fahrtkarte; null = alles gut. */
     val sprache = MutableStateFlow<String?>(null)
 }

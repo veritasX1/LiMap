@@ -51,7 +51,15 @@ data class Manoever(
     val text: String, val meter: Double, val sekunden: Double, val art: Int, val strassen: List<String>,
     val beginn: Int = 0, val abschnitt: Int = 0,
     val ankuendigung: String? = null, val ansage: String? = null, val danach: String? = null,
+    /** Fahrspuren an diesem Manöver (9d9e208d), leer = keine Angabe in OSM. */
+    val spuren: List<Spur> = emptyList(),
 )
+
+/** Eine Fahrspur aus turn:lanes: Pfeilrichtungen („left“, „straight“ …) und ob sie zur Route passt. */
+data class Spur(val richtungen: List<String>, val passend: Boolean, val passendeRichtung: String? = null)
+
+/** Tempolimit (km/h aus maxspeed) von Punkt [von] bis [bis] der Routenlinie; [kmh] = -1 heißt unbegrenzt. */
+data class Tempo(val von: Int, val bis: Int, val kmh: Int)
 
 /** Eine Route: Linie (Länge, Breite), Gesamtlänge/-zeit und die Manöver. */
 data class Route(
@@ -60,7 +68,13 @@ data class Route(
     val maut: Boolean = false, val faehre: Boolean = false, val autobahn: Boolean = false,
     /** Fahrzeit je Abschnitt (Start → Stopp 1 → … → Ziel) in Sekunden, für Ankunftszeiten an den Stopps. */
     val etappen: List<Double> = emptyList(),
+    /** Valhalla-Linie je Abschnitt (Polyline6), für das Nachladen von Spuren und Tempolimits. */
+    val linien: List<String> = emptyList(),
+    /** Tempolimits entlang der Linie (9d9e208d); leer bis [Routing.anreichern]. */
+    val tempo: List<Tempo> = emptyList(),
 ) {
+    /** Tempolimit am Punkt [segment] der Linie, null = nicht bekannt (dann nichts anzeigen). */
+    fun tempoBei(segment: Int): Int? = tempo.firstOrNull { segment >= it.von && segment < it.bis }?.kmh
     /** Hauptstraße für „über …“ wie Apple: die Straße mit der längsten Strecke. */
     val ueber: String? get() = manoever.filter { it.strassen.isNotEmpty() }.maxByOrNull { it.meter }?.strassen?.first()
 }
@@ -125,16 +139,78 @@ class Routing(private val context: Context) {
         return routen
     }
 
+    /**
+     * Spuren und Tempolimits für die Navigation nachladen (9d9e208d), auf denselben Kacheln: trace_attributes
+     * (edge.speed_limit je Kante, Linie unverändert bei edge_walk) und für Spuren trace_route im OSRM-Format
+     * (intersections[0].lanes am Manöverort). Nur gesetzte maxspeed/turn:lanes – Valhalla rät nichts dazu
+     * (default speeds aus). Fehler lassen die Route unverändert.
+     */
+    @Synchronized
+    fun anreichern(route: Route, mittel: Verkehrsmittel): Route = try {
+        val tempo = ArrayList<Tempo>()
+        val spurenBei = HashMap<Int, List<Spur>>() // Punktindex → Spuren
+        var versatz = 0
+        for (linie in route.linien) {
+            val n = polyline6(linie).size
+            val attr = JSONObject(motor().traceAttributesRaw(JSONObject()
+                .put("encoded_polyline", linie).put("costing", mittel.costing).put("shape_match", "edge_walk")
+                .put("filters", JSONObject().put("action", "include").put("attributes",
+                    JSONArray().put("edge.speed_limit").put("edge.begin_shape_index").put("edge.end_shape_index")))
+                .toString()))
+            attr.optJSONArray("edges")?.let { kanten ->
+                for (i in 0 until kanten.length()) {
+                    val k = kanten.getJSONObject(i)
+                    val roh = k.opt("speed_limit")
+                    val kmh = when { roh == "unlimited" -> -1; roh is Number && roh.toInt() > 0 -> roh.toInt(); else -> null } ?: continue
+                    tempo += Tempo(versatz + k.optInt("begin_shape_index"), versatz + k.optInt("end_shape_index"), kmh)
+                }
+            }
+            if (mittel == Verkehrsmittel.AUTO) {
+                val osrm = JSONObject(motor().traceRouteRaw(JSONObject()
+                    .put("encoded_polyline", linie).put("costing", mittel.costing).put("shape_match", "edge_walk")
+                    .put("format", "osrm").toString()))
+                val teil = polyline6(linie)
+                val routes = osrm.optJSONArray("matchings") ?: osrm.optJSONArray("routes")
+                val schritte = routes?.optJSONObject(0)?.optJSONArray("legs")?.optJSONObject(0)?.optJSONArray("steps")
+                if (schritte != null) for (i in 0 until schritte.length()) {
+                    val st = schritte.getJSONObject(i)
+                    val spuren = st.optJSONArray("intersections")?.optJSONObject(0)?.optJSONArray("lanes") ?: continue
+                    val ort = st.getJSONObject("maneuver").getJSONArray("location") // [lon, lat]
+                    val naechster = teil.indices.minByOrNull {
+                        val d0 = teil[it][0] - ort.getDouble(1); val d1 = teil[it][1] - ort.getDouble(0); d0 * d0 + d1 * d1
+                    } ?: continue
+                    spurenBei[versatz + naechster] = List(spuren.length()) { j ->
+                        val s = spuren.getJSONObject(j)
+                        val r = s.getJSONArray("indications")
+                        Spur(List(r.length()) { r.getString(it) }, s.optBoolean("valid"), s.optString("valid_indication").ifBlank { null })
+                    }
+                }
+            }
+            versatz += n
+        }
+        // Spuren dem Manöver mit dem nächsten Beginn-Punkt (höchstens 3 Punkte daneben) zuordnen
+        val manoever = route.manoever.map { m ->
+            val treffer = spurenBei.entries.filter { kotlin.math.abs(it.key - m.beginn) <= 3 }.minByOrNull { kotlin.math.abs(it.key - m.beginn) }
+            if (treffer != null) m.copy(spuren = treffer.value) else m
+        }
+        Log.i(TAG, "angereichert: ${tempo.size} Tempoabschnitte, ${manoever.count { it.spuren.isNotEmpty() }} Manöver mit Spuren")
+        route.copy(manoever = manoever, tempo = tempo)
+    } catch (e: Exception) {
+        Log.w(TAG, "anreichern: ${e.message}"); route
+    }
+
     private fun lesen(trip: JSONObject): Route {
         val punkte = ArrayList<DoubleArray>()
         val manoever = ArrayList<Manoever>()
         val legs = trip.getJSONArray("legs")
         val etappen = ArrayList<Double>()
+        val linien = ArrayList<String>()
         for (i in 0 until legs.length()) {
             val leg = legs.getJSONObject(i)
             etappen += leg.getJSONObject("summary").getDouble("time")
             // Shape-Indizes zählen je Etappe ab 0; aneinandergehängt verschieben sie sich
             val versatz = punkte.size
+            linien += leg.getString("shape")
             punkte += polyline6(leg.getString("shape"))
             val m = leg.getJSONArray("maneuvers")
             for (j in 0 until m.length()) {
@@ -153,7 +229,7 @@ class Routing(private val context: Context) {
         return Route(
             punkte, s.getDouble("length") * 1000, s.getDouble("time"), manoever,
             maut = s.optBoolean("has_toll"), faehre = s.optBoolean("has_ferry"), autobahn = s.optBoolean("has_highway"),
-            etappen = etappen,
+            etappen = etappen, linien = linien,
         )
     }
 

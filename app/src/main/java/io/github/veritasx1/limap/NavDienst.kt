@@ -137,8 +137,23 @@ class NavDienst : Service(), TextToSpeech.OnInitListener {
         return START_NOT_STICKY
     }
 
+    /** Spuren/Tempolimits im Hintergrund nachladen; die Linie bleibt gleich, nur die Route im Plan wird ersetzt. */
+    private fun anreichern(p: NavPlan) {
+        rechner.execute {
+            val voll = routing.anreichern(p.route, p.mittel)
+            haupt.post {
+                if (plan === p) {
+                    val neu = p.copy(route = voll)
+                    plan = neu; strecke = NavStrecke(voll)
+                    Navigation._stand.value = Navigation.stand.value?.copy(plan = neu)
+                }
+            }
+        }
+    }
+
     private fun starten(p: NavPlan) {
         plan = p; strecke = NavStrecke(p.route); segment = 0; abseits = 0; gesagt.clear(); simMeter = 0.0
+        anreichern(p)
         gesagt += 0 to 0; gesagt += 0 to 1
         val s = p.wegpunkte.first()
         Navigation._stand.value = NavStand(

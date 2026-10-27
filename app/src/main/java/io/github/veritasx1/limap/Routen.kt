@@ -45,6 +45,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -352,6 +353,27 @@ fun RoutenInhalt(z: RoutenZustand, ziel: Treffer, dunkel: Boolean, nennung: Stri
                         .padding(horizontal = 10.dp, vertical = 5.dp),
                     style = TextStyle(color = if (an) Color.White else text, fontSize = 13.sp),
                 )
+            }
+        }
+        // Unterwegs zeigen (9d9e208d): Spurpfeile und Tempolimit einzeln abschaltbar, nur beim Auto
+        if (z.mittel == Verkehrsmittel.AUTO) {
+            val kontext = androidx.compose.ui.platform.LocalContext.current
+            val spurenAn by Navigation.spuren.collectAsState()
+            val tempoAn by Navigation.tempo.collectAsState()
+            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                BasicText("Unterwegs", Modifier.padding(end = 8.dp), style = TextStyle(color = grau, fontSize = 13.sp))
+                listOf("Spurpfeile" to Navigation.spuren, "Tempolimit" to Navigation.tempo).forEach { (name, schalter) ->
+                    val an = if (schalter === Navigation.spuren) spurenAn else tempoAn
+                    BasicText(
+                        name,
+                        Modifier.padding(end = 6.dp)
+                            .background(if (an) blau else feld, RoundedCornerShape(50))
+                            .semantics { role = Role.Switch; selected = an }
+                            .clickable { schalter.value = !an; Navigation.speichern(kontext) }
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        style = TextStyle(color = if (an) Color.White else text, fontSize = 13.sp),
+                    )
+                }
             }
         }
         when {

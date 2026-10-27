@@ -194,6 +194,9 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
     val nav by Navigation.stand.collectAsState()
     val ton by Navigation.ton.collectAsState()
     val sprachHinweis by Navigation.sprache.collectAsState()
+    val spurenAn by Navigation.spuren.collectAsState()
+    val tempoAn by Navigation.tempo.collectAsState()
+    LaunchedEffect(Unit) { Navigation.laden(context) }
     LaunchedEffect(suchIndex) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { suchIndex.aufwaermen() } }
 
     androidx.compose.runtime.CompositionLocalProvider(LocalKraeftigesGlas provides modus.farben(systemDunkel).kraeftigesGlas) {
@@ -452,7 +455,11 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
         )
 
         nav?.let { st ->
-            NavBanner(st, Modifier.align(Alignment.TopCenter).padding(top = oben + 8.dp, start = 8.dp, end = 8.dp))
+            NavBanner(st, Modifier.align(Alignment.TopCenter).padding(top = oben + 8.dp, start = 8.dp, end = 8.dp), spurenZeigen = spurenAn)
+            if (tempoAn) TempoSchild(
+                st.tempolimit,
+                Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 16.dp, bottom = NAV_KARTE_HOEHE + 24.dp),
+            )
             NavKarte(
                 st, ton, dunkel,
                 tonUmschalten = { Navigation.ton.value = !Navigation.ton.value },

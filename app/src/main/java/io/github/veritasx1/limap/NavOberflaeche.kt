@@ -58,7 +58,7 @@ import li.material.liDruecken
  * Bedienungshilfen als Live-Bereich vor.
  */
 @Composable
-fun NavBanner(st: NavStand, modifier: Modifier = Modifier) {
+fun NavBanner(st: NavStand, modifier: Modifier = Modifier, spurenZeigen: Boolean = true) {
     val m = st.naechstes
     val ziel = st.angekommen
     val gross = when {
@@ -71,12 +71,21 @@ fun NavBanner(st: NavStand, modifier: Modifier = Modifier) {
         m == null -> ""
         else -> m.strassen.firstOrNull()?.let { s -> if (m.art in ZIEL) m.text else s } ?: m.text
     }
-    Row(
+    // Spurpfeile unter dem Banner wie Apple, erst im letzten Kilometer vor dem Manöver (9d9e208d)
+    val spuren = m?.spuren?.takeIf { spurenZeigen && it.isNotEmpty() && !ziel && st.bisManoever < 1000 }
+    Column(
         modifier
             .fillMaxWidth()
             .background(Color(0xF21C1C1E), RoundedCornerShape(22.dp))
-            .semantics { liveRegion = LiveRegionMode.Polite; contentDescription = "$gross, ${m?.text ?: klein}" }
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .semantics {
+                liveRegion = LiveRegionMode.Polite
+                contentDescription = "$gross, ${m?.text ?: klein}" + (spuren?.let { sp ->
+                    ", passende Spuren: " + sp.withIndex().filter { it.value.passend }.joinToString { "${it.index + 1}" } + " von ${sp.size}"
+                } ?: "")
+            },
+    ) {
+    Row(
+        Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ManoeverPfeil(if (ziel) 4 else m?.art ?: 8, Modifier.size(52.dp))
@@ -84,6 +93,55 @@ fun NavBanner(st: NavStand, modifier: Modifier = Modifier) {
             BasicText(gross, style = TextStyle(color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold))
             if (klein.isNotEmpty()) BasicText(klein, maxLines = 2, style = TextStyle(color = Color(0xFFEBEBF5), fontSize = 19.sp, fontWeight = FontWeight.SemiBold))
         }
+    }
+    if (spuren != null) Row(
+        Modifier.fillMaxWidth().background(Color(0xFF2C2C2E), RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp))
+            .padding(vertical = 8.dp),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+    ) {
+        spuren.forEach { sp -> SpurPfeil(sp, Modifier.padding(horizontal = 4.dp).size(30.dp)) }
+    }
+    }
+}
+
+/** Ein Spurpfeil: alle Richtungen der Spur, weiß wenn sie zur Route passt, sonst grau. */
+@Composable
+private fun SpurPfeil(sp: Spur, modifier: Modifier) {
+    fun winkel(r: String) = when (r) {
+        "slight_right" -> 45f; "right" -> 90f; "sharp_right" -> 135f
+        "slight_left" -> -45f; "left" -> -90f; "sharp_left" -> -135f
+        "uturn" -> -180f; else -> 0f
+    }
+    Canvas(modifier) {
+        val w = size.width; val h = size.height
+        val b = w * 0.1f
+        val mitte = Offset(w / 2, h * 0.55f)
+        val richtungen = sp.richtungen.filter { it != "none" }.ifEmpty { listOf("straight") }
+        // Unpassende Richtungen zuerst (grau), die passende darüber (weiß)
+        for (r in richtungen.sortedBy { sp.passend && (sp.passendeRichtung == null || it == sp.passendeRichtung) }) {
+            val an = sp.passend && (sp.passendeRichtung == null || r == sp.passendeRichtung)
+            val farbe = if (an) Color.White else Color(0x66FFFFFF)
+            drawLine(farbe, Offset(w / 2, h * 0.95f), mitte, b, StrokeCap.Round)
+            val g = Math.toRadians(winkel(r).toDouble())
+            val l = h * 0.32f
+            val ende = Offset(mitte.x + (kotlin.math.sin(g) * l).toFloat(), mitte.y - (kotlin.math.cos(g) * l).toFloat())
+            drawLine(farbe, mitte, ende, b, StrokeCap.Round)
+            pfeilspitze(ende, winkel(r), w * 0.26f, farbe)
+        }
+    }
+}
+
+/** Tempolimit-Schild wie Apple (weiß, roter Ring, Zahl); unbegrenzt oder unbekannt: nichts (9d9e208d). */
+@Composable
+fun TempoSchild(kmh: Int?, modifier: Modifier = Modifier) {
+    if (kmh == null || kmh <= 0) return
+    Box(
+        modifier.size(56.dp).background(Color.White, CircleShape)
+            .semantics { contentDescription = "Tempolimit $kmh" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(56.dp)) { drawCircle(Color(0xFFE30613), size.minDimension / 2 - 4.dp.toPx(), style = Stroke(6.dp.toPx())) }
+        BasicText("$kmh", style = TextStyle(color = Color.Black, fontSize = if (kmh >= 100) 18.sp else 22.sp, fontWeight = FontWeight.Bold))
     }
 }
 
