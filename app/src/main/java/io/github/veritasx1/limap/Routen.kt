@@ -324,6 +324,8 @@ fun RoutenInhalt(z: RoutenZustand, ziel: Treffer, dunkel: Boolean, nennung: Stri
             }
             schliessen()
         }
+        // Reihenfolge wie Apple (Olaf 27.10.): Von/Nach oben, dann Verkehrsmittel, Optionen eingeklappt, Vorschläge
+        WegpunktListe(z, ziel, dunkel)
         // Verkehrsmittel als Segment wie Apple
         Row(Modifier.padding(top = 10.dp).fillMaxWidth().background(feld, RoundedCornerShape(9.dp)).padding(2.dp)) {
             Verkehrsmittel.entries.forEach { m ->
@@ -335,6 +337,69 @@ fun RoutenInhalt(z: RoutenZustand, ziel: Treffer, dunkel: Boolean, nennung: Stri
                         .clickable { if (!an) { z.mittel = m; z.gewaehlt = 0; z.schritte = false } },
                     contentAlignment = Alignment.Center,
                 ) { BasicText(m.name_, style = TextStyle(color = text, fontSize = 13.sp, fontWeight = if (an) FontWeight.SemiBold else null)) }
+            }
+        }
+        // Zeit, Meiden, Unterwegs als einklappbare Kapseln, damit „Los“ der ersten Route in mittel sichtbar bleibt
+        var offen by androidx.compose.runtime.remember { mutableStateOf<String?>(null) }
+        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            val meidenZahl = z.meiden.count { it.mittel == z.mittel }
+            listOfNotNull(
+                "zeit" to (if (z.zeitplan == Zeitplan.JETZT) "Jetzt" else "${z.zeitplan.name_} ${uhr(z.uhrzeit)}"),
+                "meiden" to (if (meidenZahl == 0) "Meiden" else "Meiden ($meidenZahl)"),
+                ("unterwegs" to "Unterwegs").takeIf { z.mittel == Verkehrsmittel.AUTO },
+            ).forEach { (schluessel, name) ->
+                val an = offen == schluessel
+                BasicText(
+                    "$name ${if (an) "⌄" else "›"}",
+                    Modifier.padding(end = 6.dp)
+                        .background(feld, RoundedCornerShape(50))
+                        .semantics { role = Role.Button; stateDescription = if (an) "aufgeklappt" else "zugeklappt" }
+                        .clickable { offen = if (an) null else schluessel }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    style = TextStyle(color = text, fontSize = 13.sp),
+                )
+            }
+        }
+        if (offen == "zeit") ZeitplanZeile(z, dunkel)
+        if (offen == "meiden") {
+            // „Meiden“ wie Apple als Schalter-Kapseln unter dem Segment
+            Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                BasicText("Meiden", Modifier.padding(end = 8.dp), style = TextStyle(color = grau, fontSize = 13.sp))
+                Meiden.entries.filter { it.mittel == z.mittel }.forEach { m ->
+                    val an = m in z.meiden
+                    BasicText(
+                        m.name_,
+                        Modifier.padding(end = 6.dp)
+                            .background(if (an) blau else feld, RoundedCornerShape(50))
+                            .semantics { role = Role.Checkbox; selected = an }
+                            .clickable { z.meiden = if (an) z.meiden - m else z.meiden + m; z.gewaehlt = 0; z.schritte = false }
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        style = TextStyle(color = if (an) Color.White else text, fontSize = 13.sp),
+                    )
+                }
+            }
+        }
+        if (offen == "unterwegs") {
+            // Unterwegs zeigen (9d9e208d): Spurpfeile und Tempolimit einzeln abschaltbar, nur beim Auto
+            if (z.mittel == Verkehrsmittel.AUTO) {
+                val kontext = androidx.compose.ui.platform.LocalContext.current
+                val spurenAn by Navigation.spuren.collectAsState()
+                val tempoAn by Navigation.tempo.collectAsState()
+                Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    BasicText("Unterwegs", Modifier.padding(end = 8.dp), style = TextStyle(color = grau, fontSize = 13.sp))
+                    listOf("Spurpfeile" to Navigation.spuren, "Tempolimit" to Navigation.tempo).forEach { (name, schalter) ->
+                        val an = if (schalter === Navigation.spuren) spurenAn else tempoAn
+                        BasicText(
+                            name,
+                            Modifier.padding(end = 6.dp)
+                                .background(if (an) blau else feld, RoundedCornerShape(50))
+                                .semantics { role = Role.Switch; selected = an }
+                                .clickable { schalter.value = !an; Navigation.speichern(kontext) }
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                            style = TextStyle(color = if (an) Color.White else text, fontSize = 13.sp),
+                        )
+                    }
+                }
             }
         }
         when {
@@ -411,46 +476,6 @@ fun RoutenInhalt(z: RoutenZustand, ziel: Treffer, dunkel: Boolean, nennung: Stri
                     }
                 }
                 if (an && !z.schritte) BasicText("Wegbeschreibung", Modifier.padding(top = 4.dp), style = TextStyle(color = blau, fontSize = 15.sp))
-            }
-        }
-        // Wegpunkte, Zeitplan und Optionen unter den Vorschlägen, damit „Los“ in der mittleren Stufe sichtbar bleibt
-        Box(Modifier.padding(top = 8.dp)) { WegpunktListe(z, ziel, dunkel) }
-        ZeitplanZeile(z, dunkel)
-        // „Meiden“ wie Apple als Schalter-Kapseln unter dem Segment
-        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            BasicText("Meiden", Modifier.padding(end = 8.dp), style = TextStyle(color = grau, fontSize = 13.sp))
-            Meiden.entries.filter { it.mittel == z.mittel }.forEach { m ->
-                val an = m in z.meiden
-                BasicText(
-                    m.name_,
-                    Modifier.padding(end = 6.dp)
-                        .background(if (an) blau else feld, RoundedCornerShape(50))
-                        .semantics { role = Role.Checkbox; selected = an }
-                        .clickable { z.meiden = if (an) z.meiden - m else z.meiden + m; z.gewaehlt = 0; z.schritte = false }
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                    style = TextStyle(color = if (an) Color.White else text, fontSize = 13.sp),
-                )
-            }
-        }
-        // Unterwegs zeigen (9d9e208d): Spurpfeile und Tempolimit einzeln abschaltbar, nur beim Auto
-        if (z.mittel == Verkehrsmittel.AUTO) {
-            val kontext = androidx.compose.ui.platform.LocalContext.current
-            val spurenAn by Navigation.spuren.collectAsState()
-            val tempoAn by Navigation.tempo.collectAsState()
-            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                BasicText("Unterwegs", Modifier.padding(end = 8.dp), style = TextStyle(color = grau, fontSize = 13.sp))
-                listOf("Spurpfeile" to Navigation.spuren, "Tempolimit" to Navigation.tempo).forEach { (name, schalter) ->
-                    val an = if (schalter === Navigation.spuren) spurenAn else tempoAn
-                    BasicText(
-                        name,
-                        Modifier.padding(end = 6.dp)
-                            .background(if (an) blau else feld, RoundedCornerShape(50))
-                            .semantics { role = Role.Switch; selected = an }
-                            .clickable { schalter.value = !an; Navigation.speichern(kontext) }
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                        style = TextStyle(color = if (an) Color.White else text, fontSize = 13.sp),
-                    )
-                }
             }
         }
         BasicText(
