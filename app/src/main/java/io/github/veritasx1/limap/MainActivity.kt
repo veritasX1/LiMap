@@ -300,13 +300,13 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
             val st = nav
             val komponente = k.locationComponent.takeIf { it.isLocationComponentActivated }
             if (st != null) {
-                if (!navLief) { navLief = true; @Suppress("MissingPermission") komponente?.isLocationComponentEnabled = false }
+                if (!navLief) { navLief = true; komponente?.let { it.isLocationComponentEnabled = false } }
                 k.easeCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder()
                     .target(LatLng(st.lat, st.lon)).zoom(16.5).tilt(45.0).bearing(st.richtung.toDouble())
                     .padding(0.0, with(dichte) { 260.dp.toPx() }.toDouble(), 0.0, 0.0).build()), 1000, false)
             } else if (navLief) {
                 navLief = false
-                @Suppress("MissingPermission") komponente?.isLocationComponentEnabled = true
+                komponente?.let { it.isLocationComponentEnabled = true }
                 k.animateCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder(k.cameraPosition)
                     .tilt(0.0).bearing(0.0).padding(0.0, 0.0, 0.0, 0.0).build()), 500)
             }
