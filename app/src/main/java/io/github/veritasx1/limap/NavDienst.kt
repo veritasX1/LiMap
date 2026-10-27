@@ -184,6 +184,8 @@ class NavDienst : Service(), TextToSpeech.OnInitListener {
         )
         Navigation._stand.value = Navigation._stand.value?.copy(
             sperren = sperren.map { doubleArrayOf(it.first, it.second) }, sperreSeit = sperreSeit,
+            // Nach „Hindernis“ 4 s Übersicht mit Sperrschild (Michelle 0.1.69: Kamera drehte weg)
+            ueberblickBis = if (sperreSeit > 0) sperreSeit + 4000 else 0L,
             meldung = meldung.takeIf { android.os.SystemClock.uptimeMillis() < meldungBis },
         )
         mitteilungAktualisieren()

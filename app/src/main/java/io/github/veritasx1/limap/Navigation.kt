@@ -48,6 +48,8 @@ data class NavStand(
     val sperreSeit: Long = 0L,
     /** Kurzer Hinweis in der Fahrtkarte („Keine Umfahrung gefunden“), null = keiner. */
     val meldung: String? = null,
+    /** Bis zu diesem Zeitpunkt (uptimeMillis) zeigt die Kamera die Übersicht mit Sperre statt zu folgen. */
+    val ueberblickBis: Long = 0L,
 ) {
     val naechstes: Manoever? get() = plan.route.manoever.getOrNull(manoever)
     /** Tempolimit hier (km/h, -1 = unbegrenzt), null = nicht bekannt – dann nichts anzeigen (9d9e208d). */

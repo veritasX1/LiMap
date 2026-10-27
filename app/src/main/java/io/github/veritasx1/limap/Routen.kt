@@ -525,11 +525,25 @@ private fun WegpunktListe(z: RoutenZustand, ziel: Treffer, dunkel: Boolean) {
     val zeilePx = with(androidx.compose.ui.platform.LocalDensity.current) { zeile.toPx() }
     var ziehen by androidx.compose.runtime.remember { mutableStateOf<Int?>(null) }
     var versatz by androidx.compose.runtime.remember { mutableStateOf(0f) }
+    // Ab zwei Stopps zusammengefasst, damit „Los“ in der mittleren Stufe sichtbar bleibt (Michelle 0.1.69); Tipp klappt auf
+    var stoppsOffen by androidx.compose.runtime.remember { mutableStateOf(false) }
+    val zu = z.stopps.size >= 2 && !stoppsOffen
     Box(Modifier.padding(top = 10.dp).fillMaxWidth().background(feld, RoundedCornerShape(12.dp))) {
         Column {
             punkte.forEachIndexed { i, p ->
                 val erster = i == 0
                 val letzter = i == punkte.lastIndex
+                if (zu && !erster && !letzter) {
+                    if (i == 1) BasicText(
+                        "${z.stopps.size} Stopps: ${z.stopps.joinToString(" · ") { it.name }} ›",
+                        Modifier.fillMaxWidth().height(zeile)
+                            .semantics { role = Role.Button; stateDescription = "zugeklappt" }
+                            .clickable { stoppsOffen = true }
+                            .padding(start = 36.dp, end = 12.dp, top = 12.dp),
+                        maxLines = 1, style = TextStyle(color = blau, fontSize = 15.sp),
+                    )
+                    return@forEachIndexed
+                }
                 val beschriftung = when { erster -> "Von"; letzter -> "Nach"; else -> "Stopp $i" }
                 val ankunft = if (!erster && route != null && route.etappen.size >= i)
                     z.abfahrt(route.sekunden).let { ab -> uhr(ab + Math.round(route.etappen.take(i).sum() / 60).toInt()) } else null
@@ -591,6 +605,11 @@ private fun WegpunktListe(z: RoutenZustand, ziel: Treffer, dunkel: Boolean) {
                     )
                 }
             }
+            if (z.stopps.size >= 2 && stoppsOffen) BasicText(
+                "Stopps zuklappen",
+                Modifier.padding(start = 36.dp, top = 8.dp).clickable { stoppsOffen = false },
+                style = TextStyle(color = grau, fontSize = 13.sp),
+            )
             // Stopp hinzufügen (bis 14)
             if (z.stopps.size < MAX_STOPPS) BasicText(
                 "+ Stopp hinzufügen",

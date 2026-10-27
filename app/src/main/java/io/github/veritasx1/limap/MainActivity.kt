@@ -309,7 +309,18 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
             val k = karte ?: return@LaunchedEffect
             val st = nav
             val komponente = k.locationComponent.takeIf { it.isLocationComponentActivated }
-            if (st != null) {
+            if (st != null && android.os.SystemClock.uptimeMillis() < st.ueberblickBis && st.sperren.isNotEmpty()) {
+                // Übersicht: Standort, letzte Sperre und die nächsten 2 km der neuen Route
+                val s = NavStrecke(st.plan.route)
+                val vorn = s.lage(st.lat, st.lon, st.segment).entlang
+                val punkte = listOf(LatLng(st.lat, st.lon), st.sperren.last().let { LatLng(it[0], it[1]) }) +
+                    (0..8).map { s.punktBei(vorn + it * 250.0).let { (la, lo, _) -> LatLng(la, lo) } }
+                val rand = with(dichte) { 56.dp.toPx() }.toInt()
+                k.easeCamera(CameraUpdateFactory.newLatLngBounds(
+                    org.maplibre.android.geometry.LatLngBounds.Builder().includes(punkte).build(),
+                    rand, with(dichte) { 200.dp.toPx() }.toInt(), rand, with(dichte) { (navKarteHoehe + 40.dp).toPx() }.toInt(),
+                ), 700)
+            } else if (st != null) {
                 if (!navLief) { navLief = true; komponente?.let { it.isLocationComponentEnabled = false } }
                 k.easeCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder()
                     .target(LatLng(st.lat, st.lon)).zoom(16.5).tilt(45.0).bearing(st.richtung.toDouble())
