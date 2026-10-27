@@ -24,6 +24,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
+import kotlinx.coroutines.launch
 import androidx.compose.ui.zIndex
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -69,6 +73,7 @@ import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
 import org.maplibre.android.style.layers.PropertyFactory.lineCap
 import org.maplibre.android.style.layers.PropertyFactory.lineColor
 import org.maplibre.android.style.layers.PropertyFactory.lineJoin
+import org.maplibre.android.style.layers.PropertyFactory.lineOpacity
 import org.maplibre.android.style.layers.PropertyFactory.lineWidth
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
@@ -213,7 +218,8 @@ object RoutenLinie {
         // Farben bei jedem Aufruf, weil sie vom Stil abhängen (Olaf 26.10.: „jeder stil muss navigierbar sein“)
         stil.getLayer(LINIE)?.setProperties(lineColor(farbe))
         stil.getLayer(RAND)?.setProperties(lineColor(if (dunkel) "#0B2A4A" else "#FFFFFF"))
-        stil.getLayer(ALTERNATIVE)?.setProperties(lineColor(if (dunkel) "#5A7FA8" else "#9DBCE0"))
+        // Alternativen in der Routenfarbe des Stils, blass (Michelle 0.1.56: blieben in allen Stilen hellblau)
+        stil.getLayer(ALTERNATIVE)?.setProperties(lineColor(farbe), lineOpacity(0.45f))
         // Gewählte zuletzt, damit sie über den Alternativen liegt
         val reihenfolge = routen.indices.sortedBy { it == gewaehlt }
         quelle.setGeoJson(FeatureCollection.fromFeatures(reihenfolge.map { i ->
@@ -396,6 +402,15 @@ private fun WegpunktListe(z: RoutenZustand, ziel: Treffer, dunkel: Boolean) {
                         .fillMaxWidth().height(zeile)
                         .zIndex(if (ziehen == i) 1f else 0f)
                         .graphicsLayer { if (ziehen == i) translationY = versatz }
+                        // Ganze Zeile greifbar wie Apple (Michelle 0.1.56: nur der ≡-Griff, 12×27 dp)
+                        .then(if (z.wegpunkte != null) Modifier.pointerInput(punkte.size, i) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = { ziehen = i; versatz = 0f },
+                                onDrag = { aenderung, d -> aenderung.consume(); versatz += d.y },
+                                onDragEnd = { schieben(i + Math.round(versatz / zeilePx)); ziehen = null; versatz = 0f },
+                                onDragCancel = { ziehen = null; versatz = 0f },
+                            )
+                        } else Modifier)
                         .semantics {
                             contentDescription = "$beschriftung ${p?.name ?: "nicht gewählt"}" + (ankunft?.let { ", Ankunft $it" } ?: "")
                             if (z.wegpunkte != null) customActions = listOfNotNull(
@@ -428,20 +443,9 @@ private fun WegpunktListe(z: RoutenZustand, ziel: Treffer, dunkel: Boolean) {
                             .padding(horizontal = 8.dp, vertical = 6.dp),
                         style = TextStyle(color = grau, fontSize = 15.sp),
                     )
-                    // Griff: lang drücken und ziehen
+                    // Griff nur als Zeichen; gezogen wird die ganze Zeile
                     if (z.wegpunkte != null) BasicText(
-                        "≡",
-                        Modifier
-                            .pointerInput(punkte.size) {
-                                detectDragGesturesAfterLongPress(
-                                    onDragStart = { ziehen = i; versatz = 0f },
-                                    onDrag = { aenderung, d -> aenderung.consume(); versatz += d.y },
-                                    onDragEnd = { schieben(i + Math.round(versatz / zeilePx)); ziehen = null; versatz = 0f },
-                                    onDragCancel = { ziehen = null; versatz = 0f },
-                                )
-                            }
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                        style = TextStyle(color = grau, fontSize = 20.sp),
+                        "≡", Modifier.padding(horizontal = 8.dp, vertical = 6.dp), style = TextStyle(color = grau, fontSize = 20.sp),
                     )
                 }
             }
@@ -479,7 +483,7 @@ private fun ZeitplanZeile(z: RoutenZustand, dunkel: Boolean) {
     val grau = Color(if (dunkel) 0xFF98989F else 0xFF6E6E73)
     val blau = Color(if (dunkel) 0xFF0A84FF else 0xFF007AFF)
     val feld = Color(if (dunkel) 0x33767680 else 0x1F767680)
-    val kontext = androidx.compose.ui.platform.LocalContext.current
+    var uhrOffen by androidx.compose.runtime.remember { mutableStateOf(false) }
     Row(Modifier.padding(top = 10.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Zeitplan.entries.forEach { plan ->
             val an = plan == z.zeitplan
@@ -488,7 +492,13 @@ private fun ZeitplanZeile(z: RoutenZustand, dunkel: Boolean) {
                 Modifier.padding(end = 6.dp)
                     .background(if (an) blau else feld, RoundedCornerShape(50))
                     .semantics { role = Role.RadioButton; selected = an }
-                    .clickable { z.zeitplan = plan }
+                    .clickable {
+                        // Uhrzeit beim ersten Wechsel weg von „Jetzt“ auf jetzt setzen (Michelle 0.1.56: stand 4 Min. zurück)
+                        if (z.zeitplan == Zeitplan.JETZT && plan != Zeitplan.JETZT) {
+                            z.uhrzeit = java.time.LocalTime.now().let { it.hour * 60 + it.minute }; uhrOffen = true
+                        }
+                        z.zeitplan = plan
+                    }
                     .padding(horizontal = 10.dp, vertical = 5.dp),
                 style = TextStyle(color = if (an) Color.White else text, fontSize = 13.sp),
             )
@@ -497,14 +507,64 @@ private fun ZeitplanZeile(z: RoutenZustand, dunkel: Boolean) {
             uhr(z.uhrzeit),
             Modifier
                 .semantics { role = Role.Button; contentDescription = "Uhrzeit ${uhr(z.uhrzeit)} ändern" }
-                .clickable {
-                    android.app.TimePickerDialog(kontext, { _, h, m -> z.uhrzeit = h * 60 + m }, z.uhrzeit / 60, z.uhrzeit % 60, true).show()
-                }
+                .clickable { uhrOffen = !uhrOffen }
                 .padding(horizontal = 6.dp, vertical = 5.dp),
             style = TextStyle(color = blau, fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
         )
     }
+    // Zeitwähler direkt im Blatt wie Apple (Michelle 0.1.56: Android-Zifferblatt mit ABBRECHEN/OK)
+    if (z.zeitplan != Zeitplan.JETZT && uhrOffen) Row(
+        Modifier.padding(top = 8.dp).fillMaxWidth().background(feld, RoundedCornerShape(12.dp)),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Uhrrad(24, z.uhrzeit / 60, "Stunde", text, grau) { z.uhrzeit = it * 60 + z.uhrzeit % 60 }
+        BasicText(":", style = TextStyle(color = text, fontSize = 22.sp))
+        Uhrrad(60, z.uhrzeit % 60, "Minute", text, grau) { z.uhrzeit = z.uhrzeit / 60 * 60 + it }
+    }
     if (z.zeitplan != Zeitplan.JETZT) BasicText(
         "Geschätzt ohne Verkehrslage.", Modifier.padding(top = 4.dp), style = TextStyle(color = grau, fontSize = 13.sp),
     )
+}
+
+/**
+ * Drehrad wie Apples Zeitwähler: fünf Zeilen, die mittlere ist der Wert, rastet beim Loslassen ein. Für
+ * Bedienungshilfen ein Schieberegler (setProgress).
+ */
+@Composable
+private fun Uhrrad(anzahl: Int, wert: Int, name: String, text: Color, grau: Color, setzen: (Int) -> Unit) {
+    val zeile = 34.dp
+    val zustand = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = wert)
+    val einrasten = androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior(zustand)
+    val bereich = androidx.compose.runtime.rememberCoroutineScope()
+    val aktuell by androidx.compose.runtime.rememberUpdatedState(wert)
+    // Wert übernehmen, sobald das Rad steht
+    androidx.compose.runtime.LaunchedEffect(zustand) {
+        androidx.compose.runtime.snapshotFlow { zustand.isScrollInProgress to zustand.firstVisibleItemIndex }
+            .collect { (dreht, i) -> if (!dreht && zustand.firstVisibleItemScrollOffset == 0 && i != aktuell) setzen(i.coerceIn(0, anzahl - 1)) }
+    }
+    androidx.compose.foundation.lazy.LazyColumn(
+        Modifier.size(64.dp, zeile * 5)
+            .semantics {
+                contentDescription = name
+                stateDescription = "%02d".format(wert)
+                progressBarRangeInfo = androidx.compose.ui.semantics.ProgressBarRangeInfo(wert.toFloat(), 0f..(anzahl - 1).toFloat(), anzahl - 2)
+                setProgress { neu ->
+                    val n = Math.round(neu).coerceIn(0, anzahl - 1)
+                    setzen(n); bereich.launch { zustand.scrollToItem(n) }; true
+                }
+            },
+        state = zustand,
+        flingBehavior = einrasten,
+    ) {
+        items(anzahl + 4) { k ->
+            val n = k - 2
+            Box(Modifier.size(64.dp, zeile), contentAlignment = Alignment.Center) {
+                if (n in 0 until anzahl) BasicText(
+                    "%02d".format(n),
+                    style = TextStyle(color = if (n == wert) text else grau, fontSize = if (n == wert) 22.sp else 17.sp),
+                )
+            }
+        }
+    }
 }
