@@ -91,10 +91,11 @@ class Routing(private val context: Context) {
             Log.w(TAG, "keine Route: ${e.message}")
             return emptyList()
         }
+        // Schnellste zuerst (Michelle 0.1.52: „Schnellste“ stand an 1:06, die Alternative hatte 1:05)
         val routen = buildList {
             antwort.optJSONObject("trip")?.let { add(lesen(it)) }
             antwort.optJSONArray("alternates")?.let { a -> for (i in 0 until a.length()) a.getJSONObject(i).optJSONObject("trip")?.let { add(lesen(it)) } }
-        }
+        }.sortedBy { it.sekunden }
         Log.i(TAG, "${mittel.costing}: ${routen.size} Routen in ${android.os.SystemClock.uptimeMillis() - start} ms")
         return routen
     }

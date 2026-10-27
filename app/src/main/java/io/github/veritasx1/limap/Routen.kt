@@ -52,8 +52,13 @@ import androidx.compose.ui.unit.sp
 import li.material.liDruecken
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
+import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
+import org.maplibre.android.style.layers.PropertyFactory.circleColor
+import org.maplibre.android.style.layers.PropertyFactory.circleRadius
+import org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor
+import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
 import org.maplibre.android.style.layers.PropertyFactory.lineCap
 import org.maplibre.android.style.layers.PropertyFactory.lineColor
 import org.maplibre.android.style.layers.PropertyFactory.lineJoin
@@ -68,15 +73,23 @@ import org.maplibre.geojson.Point
  * Zustand der Routenplanung (f7bec9d9). Aktiv, solange [ziel] gesetzt ist; die Ortskarte zeigt dann die Routenkarte.
  * Gerechnet wird in MainActivity (Kacheln, Standort), hier liegen nur Ergebnis und Auswahl.
  */
+/** Startpunkt einer Route: eigener Standort oder ein gewählter Ort (Apple: „Von“ ist frei wählbar). */
+data class Startpunkt(val name: String, val lat: Double, val lon: Double, val standort: Boolean = false)
+
 @Stable
 class RoutenZustand {
     var ziel by mutableStateOf<Treffer?>(null)
+    /**
+     * Start, beim Öffnen der Route festgehalten (Michelle 0.1.52: mit der Kartenmitte wanderte er bei jeder
+     * Neuberechnung Richtung Ziel). null = kein Standort, der Start muss gewählt werden.
+     */
+    var start by mutableStateOf<Startpunkt?>(null)
+    /** Die Suchkarte sucht gerade einen Start statt eines Ziels. */
+    var startWahl by mutableStateOf(false)
     var mittel by mutableStateOf(Verkehrsmittel.AUTO)
     var routen by mutableStateOf<List<Route>>(emptyList())
     var gewaehlt by mutableIntStateOf(0)
     var rechnet by mutableStateOf(false)
-    /** false = kein Standort bekannt, gerechnet ab Kartenmitte (wird in der Karte genannt). */
-    var abStandort by mutableStateOf(true)
     /** Fahrzeit mit dem Auto für den Routenknopf der Ortskarte (Apple), null = noch nicht/keine. */
     var vorschau by mutableStateOf<Route?>(null)
     /** Gewählte „Meiden“-Optionen (alle Verkehrsmittel, je nur die passenden wirken). */
@@ -84,7 +97,7 @@ class RoutenZustand {
     /** Wegbeschreibung der gewählten Route aufgeklappt. */
     var schritte by mutableStateOf(false)
 
-    fun beenden() { ziel = null; routen = emptyList(); gewaehlt = 0; schritte = false }
+    fun beenden() { ziel = null; start = null; startWahl = false; routen = emptyList(); gewaehlt = 0; schritte = false }
 }
 
 /** Routenlinien auf der Karte: Alternativen blass darunter, gewählte Route in der Routenfarbe des Stils mit Rand. */
@@ -93,8 +106,9 @@ object RoutenLinie {
     private const val ALTERNATIVE = "route-alternative"
     private const val RAND = "route-rand"
     private const val LINIE = "route-linie"
+    private const val START = "route-start"
 
-    fun zeigen(stil: Style, routen: List<Route>, gewaehlt: Int, farbe: String, dunkel: Boolean) {
+    fun zeigen(stil: Style, routen: List<Route>, gewaehlt: Int, farbe: String, dunkel: Boolean, start: Startpunkt?) {
         if (!stil.isFullyLoaded) return
         val quelle = stil.getSourceAs<GeoJsonSource>(QUELLE) ?: GeoJsonSource(QUELLE).also { stil.addSource(it) }
         if (stil.getLayer(LINIE) == null) {
@@ -110,7 +124,18 @@ object RoutenLinie {
             dazu(LineLayer(ALTERNATIVE, QUELLE).withFilter(Expression.not(gewaehltFilter)).withProperties(*rund, lineWidth(breite)))
             dazu(LineLayer(RAND, QUELLE).withFilter(gewaehltFilter).withProperties(*rund, lineWidth(randBreite)))
             dazu(LineLayer(LINIE, QUELLE).withFilter(gewaehltFilter).withProperties(*rund, lineWidth(breite)))
+            // Startmarke wie Apple: weißer Punkt mit dunklem Rand (Michelle 0.1.52: Start fehlte)
+            stil.addSource(GeoJsonSource(START))
+            dazu(CircleLayer(START, START).withProperties(
+                circleRadius(6f), circleColor("#FFFFFF"), circleStrokeWidth(3f), circleStrokeColor(farbe),
+            ))
         }
+        stil.getLayer(START)?.setProperties(circleStrokeColor(farbe))
+        // Eigener Standort hat schon den blauen Punkt
+        stil.getSourceAs<GeoJsonSource>(START)?.setGeoJson(
+            if (start == null || start.standort || routen.isEmpty()) FeatureCollection.fromFeatures(emptyList())
+            else FeatureCollection.fromFeature(Feature.fromGeometry(Point.fromLngLat(start.lon, start.lat)))
+        )
         // Farben bei jedem Aufruf, weil sie vom Stil abhängen (Olaf 26.10.: „jeder stil muss navigierbar sein“)
         stil.getLayer(LINIE)?.setProperties(lineColor(farbe))
         stil.getLayer(RAND)?.setProperties(lineColor(if (dunkel) "#0B2A4A" else "#FFFFFF"))
@@ -160,10 +185,16 @@ fun RoutenInhalt(z: RoutenZustand, ziel: Treffer, dunkel: Boolean, schliessen: @
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f).padding(top = 4.dp)) {
                 BasicText("Route", style = TextStyle(color = text, fontSize = 26.sp, fontWeight = FontWeight.Bold))
-                BasicText(
-                    "Von ${if (z.abStandort) "Mein Standort" else "Kartenmitte"} · Nach ${ziel.name}",
-                    Modifier.padding(top = 2.dp), style = TextStyle(color = grau, fontSize = 15.sp),
-                )
+                // „Von“ antippen wählt den Start über die Suche (Apple)
+                Row(Modifier.padding(top = 2.dp)) {
+                    BasicText(
+                        "Von ${z.start?.name ?: "…"}",
+                        Modifier.semantics { role = Role.Button; contentDescription = "Start ändern, jetzt ${z.start?.name ?: "keiner"}" }
+                            .clickable { z.startWahl = true },
+                        style = TextStyle(color = blau, fontSize = 15.sp),
+                    )
+                    BasicText(" · Nach ${ziel.name}", style = TextStyle(color = grau, fontSize = 15.sp), maxLines = 1)
+                }
             }
             schliessen()
         }
@@ -196,13 +227,13 @@ fun RoutenInhalt(z: RoutenZustand, ziel: Treffer, dunkel: Boolean, schliessen: @
                 )
             }
         }
-        if (!z.abStandort) BasicText(
-            "Kein Standort bekannt – die Route beginnt in der Kartenmitte.",
-            Modifier.padding(top = 10.dp), style = TextStyle(color = grau, fontSize = 13.sp),
-        )
         when {
+            z.start == null -> BasicText(
+                "Kein Standort bekannt. Tippe auf „Von“, um den Start zu wählen.",
+                Modifier.padding(top = 18.dp), style = TextStyle(color = text, fontSize = 17.sp),
+            )
             z.rechnet && z.routen.isEmpty() -> BasicText("Route wird berechnet …", Modifier.padding(top = 18.dp), style = TextStyle(color = grau, fontSize = 17.sp))
-            !z.rechnet && z.routen.isEmpty() -> BasicText(
+            !z.rechnet && z.routen.isEmpty() && z.start != null -> BasicText(
                 "Keine Route gefunden.", Modifier.padding(top = 18.dp), style = TextStyle(color = text, fontSize = 17.sp),
             )
         }

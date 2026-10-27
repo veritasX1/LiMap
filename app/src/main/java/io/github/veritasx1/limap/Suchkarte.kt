@@ -219,7 +219,8 @@ fun Suchkarte(
     // Knopfspalten blenden über mittel auf dem ersten Zehntel des Wegs nach groß aus
     zustand.knoepfeSichtbar = (1f - u * 10f).coerceIn(0f, 1f)
     // Groß deckend (iPhone: Karte scheint nicht durch), bis mittel getöntes Glas wie die Nennung
-    val toenung = run {
+    // Routenkarte deckend wie das Kartenmodi-Blatt (Michelle 0.1.52: Kartennamen schienen stark durch)
+    val toenung = if (routen.ziel != null && !routen.startWahl) blattToenung(dunkel) else run {
         val basis = nennungToenung(dunkel)
         val alpha = ((basis ushr 24) + ((0xFF - (basis ushr 24)) * u)).toInt().coerceIn(0, 255)
         (alpha shl 24) or (basis and 0xFFFFFF)
@@ -282,8 +283,13 @@ fun Suchkarte(
                     .background(grabberFarbe, RoundedCornerShape(GRABBER_H / 2))
             )
         }
+        // Startwahl öffnet die Suche groß mit Tastatur
+        LaunchedEffect(routen.startWahl) {
+            if (routen.startWahl) { einrasten(Stufe.GROSS); runCatching { fokus.requestFocus() } }
+        }
         val gewaehlt = zustand.gewaehlt
-        if (gewaehlt != null) {
+        // Während der Startwahl zeigt die Karte die Suche, die Route bleibt im Hintergrund erhalten
+        if (gewaehlt != null && !routen.startWahl) {
             OrtskarteInhalt(gewaehlt, standort(), dunkel, glas, routen, routing,
                 routeOeffnen = { routen.ziel = gewaehlt; if (zustand.stufe == Stufe.FLACH) einrasten(Stufe.MITTEL) },
             ) {
@@ -389,6 +395,25 @@ fun Suchkarte(
             withFrameNanos { }
             Log.d("LiMapSuche", "„${zustand.anfrage}“ Taste→Abfrage ${fertig} ms, Taste→Bild ${SystemClock.uptimeMillis() - zustand.tippZeit} ms")
         }
+        // Startwahl der Route: Hinweis, „Mein Standort“ (falls bekannt) und Abbrechen über der Trefferliste
+        if (routen.startWahl) {
+            val blau = Color(if (dunkel) 0xFF0A84FF else 0xFF007AFF)
+            val grau = Color(if (dunkel) 0xFF98989F else 0xFF6E6E73)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                BasicText("Start wählen", Modifier.weight(1f), style = TextStyle(color = grau, fontSize = 15.sp))
+                standort()?.let { (lat, lon) ->
+                    BasicText("Mein Standort", Modifier.padding(end = 16.dp).clickable {
+                        fokusVerwalter.clearFocus(); zustand.anfrage = ""
+                        routen.start = Startpunkt("Mein Standort", lat, lon, standort = true)
+                        routen.startWahl = false; einrasten(Stufe.MITTEL)
+                    }, style = TextStyle(color = blau, fontSize = 15.sp))
+                }
+                BasicText("Abbrechen", Modifier.clickable {
+                    fokusVerwalter.clearFocus(); zustand.anfrage = ""
+                    routen.startWahl = false; einrasten(Stufe.MITTEL)
+                }, style = TextStyle(color = blau, fontSize = 15.sp))
+            }
+        }
         if (zustand.stufe != Stufe.FLACH && zustand.anfrage.isNotBlank()) {
             val text = Color(if (dunkel) 0xFFFFFFFF else 0xFF000000)
             val grau = Color(if (dunkel) 0xFF98989F else 0xFF6E6E73)
@@ -413,9 +438,16 @@ fun Suchkarte(
                         Modifier
                             .fillMaxWidth()
                             .clickable {
-                                // Wie Apple: Ortskarte statt Suchtext, Karte auf mittel, Ort darüber mittig
                                 fokusVerwalter.clearFocus()
                                 zustand.anfrage = ""
+                                if (routen.startWahl) {
+                                    // Treffer wird Start der Route, zurück zur Routenkarte
+                                    routen.start = Startpunkt(t.name, t.lat, t.lon)
+                                    routen.startWahl = false
+                                    einrasten(Stufe.MITTEL)
+                                    return@clickable
+                                }
+                                // Wie Apple: Ortskarte statt Suchtext, Karte auf mittel, Ort darüber mittig
                                 zustand.gewaehlt = t
                                 einrasten(Stufe.MITTEL)
                                 waehlen(t, with(dichte) { mittelPx.toDp() } + blattUnten)

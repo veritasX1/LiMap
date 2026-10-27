@@ -239,11 +239,14 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
                 runCatching { routing.rechnen(von, ziel.lat to ziel.lon, Verkehrsmittel.AUTO).firstOrNull() }.getOrNull()
             }
         }
-        LaunchedEffect(routen.ziel, routen.mittel, routen.meiden) {
+        // Start beim Öffnen der Route festhalten: eigener Standort, sonst wählt man ihn über „Von“ (Michelle 0.1.52)
+        LaunchedEffect(routen.ziel) {
+            if (routen.ziel != null && routen.start == null)
+                routen.start = startpunkt()?.let { Startpunkt("Mein Standort", it.first, it.second, standort = true) }
+        }
+        LaunchedEffect(routen.ziel, routen.start, routen.mittel, routen.meiden) {
             val ziel = routen.ziel ?: return@LaunchedEffect
-            val standort = startpunkt()
-            routen.abStandort = standort != null
-            val von = standort ?: karte?.cameraPosition?.target?.let { it.latitude to it.longitude } ?: return@LaunchedEffect
+            val von = routen.start?.let { it.lat to it.lon } ?: run { routen.routen = emptyList(); return@LaunchedEffect }
             routen.rechnet = true
             routen.routen = emptyList()
             routen.routen = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -258,9 +261,9 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
                 karte?.animateCamera(CameraUpdateFactory.newLatLngBounds(grenzen, rand, rand * 2, rand, kartePolster.toInt() + rand), 700)
             }
         }
-        LaunchedEffect(stil, routen.routen, routen.gewaehlt, dunkel, modus) {
+        LaunchedEffect(stil, routen.routen, routen.gewaehlt, routen.start, dunkel, modus) {
             val s = stil ?: return@LaunchedEffect
-            RoutenLinie.zeigen(s, routen.routen, routen.gewaehlt, modus.farben(systemDunkel).route, dunkel)
+            RoutenLinie.zeigen(s, routen.routen, routen.gewaehlt, modus.farben(systemDunkel).route, dunkel, routen.start)
         }
         // Ortskarte zu: Kamera-Polster unten wieder weg, sonst bleibt die Kartenmitte verschoben
         LaunchedEffect(suche.gewaehlt) {
