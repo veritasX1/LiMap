@@ -219,8 +219,8 @@ fun Suchkarte(
     // Knopfspalten blenden über mittel auf dem ersten Zehntel des Wegs nach groß aus
     zustand.knoepfeSichtbar = (1f - u * 10f).coerceIn(0f, 1f)
     // Groß deckend (iPhone: Karte scheint nicht durch), bis mittel getöntes Glas wie die Nennung
-    // Routenkarte deckend wie das Kartenmodi-Blatt (Michelle 0.1.52: Kartennamen schienen stark durch)
-    val toenung = if (routen.ziel != null && !routen.startWahl) blattToenung(dunkel) else run {
+    // Routenkarte fast deckend (Michelle 0.1.52/0.1.53: Kartennamen schienen durch, auch mit Blatt-Tönung 0xF0)
+    val toenung = if (routen.ziel != null && !routen.startWahl) (blattToenung(dunkel) and 0xFFFFFF) or (0xFA shl 24) else run {
         val basis = nennungToenung(dunkel)
         val alpha = ((basis ushr 24) + ((0xFF - (basis ushr 24)) * u)).toInt().coerceIn(0, 255)
         (alpha shl 24) or (basis and 0xFFFFFF)

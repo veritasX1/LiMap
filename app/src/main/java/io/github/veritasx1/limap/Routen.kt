@@ -237,6 +237,13 @@ fun RoutenInhalt(z: RoutenZustand, ziel: Treffer, dunkel: Boolean, schliessen: @
                 "Keine Route gefunden.", Modifier.padding(top = 18.dp), style = TextStyle(color = text, fontSize = 17.sp),
             )
         }
+        // Apple: „Keine Route ohne Fähren gefunden“, wenn alle Vorschläge das Gemiedene enthalten (Michelle 0.1.53: Niebüll → Wyk)
+        z.meiden.filter { m -> m.mittel == z.mittel && z.routen.isNotEmpty() && z.routen.all { m.verletzt(it) } }.forEach { m ->
+            BasicText(
+                "Keine Route ohne ${m.name_} gefunden.",
+                Modifier.padding(top = 12.dp), style = TextStyle(color = Color(if (dunkel) 0xFFFF9F0A else 0xFFC93400), fontSize = 15.sp),
+            )
+        }
         z.routen.forEachIndexed { i, r ->
             val an = i == z.gewaehlt
             Column(
@@ -247,6 +254,16 @@ fun RoutenInhalt(z: RoutenZustand, ziel: Treffer, dunkel: Boolean, schliessen: @
                     .padding(horizontal = 14.dp, vertical = 10.dp),
             ) {
                 BasicText(Routing.dauer(r.sekunden), style = TextStyle(color = text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold))
+                // Hinweise wie Apple („Maut“, „Fähre“); orange, wenn es gemieden werden sollte und nicht ging
+                val hinweise = listOfNotNull("Maut".takeIf { r.maut }, "Fähre".takeIf { r.faehre })
+                if (hinweise.isNotEmpty()) {
+                    val trotz = z.meiden.any { it.mittel == z.mittel && it.verletzt(r) }
+                    BasicText(
+                        hinweise.joinToString(" · ") + if (trotz) " – ohne nicht möglich" else "",
+                        style = TextStyle(color = if (trotz) Color(if (dunkel) 0xFFFF9F0A else 0xFFC93400) else grau, fontSize = 13.sp,
+                            fontWeight = if (trotz) FontWeight.SemiBold else null),
+                    )
+                }
                 BasicText(
                     Routing.strecke(r.meter) + (r.ueber?.let { " · über $it" } ?: "") + if (i == 0) " · Schnellste" else "",
                     style = TextStyle(color = grau, fontSize = 15.sp),

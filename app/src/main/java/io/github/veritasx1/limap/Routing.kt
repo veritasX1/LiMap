@@ -36,14 +36,21 @@ enum class Meiden(val mittel: Verkehrsmittel, val name_: String, val option: Str
     FAEHRE(Verkehrsmittel.AUTO, "Fähren", "use_ferry", 0.0),
     TREPPEN(Verkehrsmittel.GEHEN, "Treppen", "step_penalty", 600.0),
     // Hügel/Steigungen (use_hills) erst mit Höhendaten in den Kacheln (326f39be), ohne sie wirkt die Option nicht
-    HAUPTSTRASSEN(Verkehrsmittel.RAD, "Hauptstraßen", "use_roads", 0.0),
+    HAUPTSTRASSEN(Verkehrsmittel.RAD, "Hauptstraßen", "use_roads", 0.0);
+
+    /** Enthält [r] trotzdem, was gemieden werden sollte? (Treppen/Hauptstraßen meldet Valhalla nicht.) */
+    fun verletzt(r: Route): Boolean = when (this) { MAUT -> r.maut; AUTOBAHN -> r.autobahn; FAEHRE -> r.faehre; else -> false }
 }
 
 /** Ein Fahrmanöver der Wegbeschreibung (Valhalla „maneuver“), [art] = Valhalla-Typ (Abbiegen, Kreisverkehr …). */
 data class Manoever(val text: String, val meter: Double, val sekunden: Double, val art: Int, val strassen: List<String>)
 
 /** Eine Route: Linie (Länge, Breite), Gesamtlänge/-zeit und die Manöver. */
-data class Route(val punkte: List<DoubleArray>, val meter: Double, val sekunden: Double, val manoever: List<Manoever>) {
+data class Route(
+    val punkte: List<DoubleArray>, val meter: Double, val sekunden: Double, val manoever: List<Manoever>,
+    /** Valhalla-Zusammenfassung: führt über Maut, Fähre, Autobahn (für Hinweise wie Apple und „Meiden“). */
+    val maut: Boolean = false, val faehre: Boolean = false, val autobahn: Boolean = false,
+) {
     /** Hauptstraße für „über …“ wie Apple: die Straße mit der längsten Strecke. */
     val ueber: String? get() = manoever.filter { it.strassen.isNotEmpty() }.maxByOrNull { it.meter }?.strassen?.first()
 }
@@ -115,7 +122,10 @@ class Routing(private val context: Context) {
             }
         }
         val s = trip.getJSONObject("summary")
-        return Route(punkte, s.getDouble("length") * 1000, s.getDouble("time"), manoever)
+        return Route(
+            punkte, s.getDouble("length") * 1000, s.getDouble("time"), manoever,
+            maut = s.optBoolean("has_toll"), faehre = s.optBoolean("has_ferry"), autobahn = s.optBoolean("has_highway"),
+        )
     }
 
     companion object {
