@@ -44,6 +44,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -109,7 +110,8 @@ class MainActivity : ComponentActivity() {
 
     /**
      * Messschalter für Michelles Tempo-Eingrenzung (0.1.39), auch im Release: `--ez overlay false` (Papierlage),
-     * `--ez signaturen false` (Baum, Büschel, Schraffur, Acker), `--ez schrift false` (Noto statt historischer Schriften).
+     * `--ez signaturen false` (Baum, Büschel, Schraffur, Acker), `--ez schrift false` (Noto statt historischer Schriften),
+     * `--ez navsim true` (Navigation simuliert).
      */
     private val messen = androidx.compose.runtime.mutableStateOf(Messschalter())
 
@@ -119,6 +121,7 @@ class MainActivity : ComponentActivity() {
             overlay = i.getBooleanExtra("overlay", alt.overlay),
             signaturen = i.getBooleanExtra("signaturen", alt.signaturen),
             schrift = i.getBooleanExtra("schrift", alt.schrift),
+            navsim = i.getBooleanExtra("navsim", alt.navsim),
         ).also { android.util.Log.d("LiMapMessen", "$it") }
     }
 
@@ -261,10 +264,63 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
                 karte?.animateCamera(CameraUpdateFactory.newLatLngBounds(grenzen, rand, rand * 2, rand, kartePolster.toInt() + rand), 700)
             }
         }
-        LaunchedEffect(stil, routen.routen, routen.gewaehlt, routen.start, routen.stopps, dunkel, modus) {
+        LaunchedEffect(stil, routen.routen, routen.gewaehlt, routen.start, routen.stopps, dunkel, modus, nav?.plan) {
             val s = stil ?: return@LaunchedEffect
-            RoutenLinie.zeigen(s, routen.routen, routen.gewaehlt, modus.farben(systemDunkel).route, dunkel,
+            val n = nav
+            if (n != null) RoutenLinie.zeigen(s, listOf(n.plan.route), 0, modus.farben(systemDunkel).route, dunkel, n.plan.wegpunkte.drop(1).dropLast(1))
+            else RoutenLinie.zeigen(s, routen.routen, routen.gewaehlt, modus.farben(systemDunkel).route, dunkel,
                 listOfNotNull(routen.start) + routen.stopps)
+        }
+        // Navigation (216a2dc7): „Los“ startet den Dienst; solange er läuft, folgt die Kamera dem Standort
+        val nav by Navigation.stand.collectAsState()
+        val ton by Navigation.ton.collectAsState()
+        LaunchedEffect(routen.los) {
+            val r = routen.los ?: return@LaunchedEffect
+            routen.los = null
+            val punkte = routen.wegpunkte ?: return@LaunchedEffect
+            val aktivitaet = context as? android.app.Activity
+            val gps = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_FINE_LOCATION) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (!gps && !messen.value.navsim) {
+                aktivitaet?.requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION), 7)
+                return@LaunchedEffect
+            }
+            if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(
+                    context, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                aktivitaet?.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 8)
+            NavDienst.starten(context, NavPlan(r, punkte, routen.mittel, routen.meiden), messen.value.navsim)
+        }
+        var navLief by remember { mutableStateOf(false) }
+        LaunchedEffect(nav != null, stil) {
+            val k = karte ?: return@LaunchedEffect
+            val komponente = k.locationComponent
+            if (!komponente.isLocationComponentActivated) return@LaunchedEffect
+            if (nav != null) {
+                navLief = true
+                komponente.renderMode = org.maplibre.android.location.modes.RenderMode.GPS
+                komponente.cameraMode = org.maplibre.android.location.modes.CameraMode.TRACKING_GPS
+                komponente.zoomWhileTracking(16.5)
+                komponente.tiltWhileTracking(45.0)
+                // Standort im unteren Drittel, Platz für das Banner oben
+                k.animateCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder(k.cameraPosition)
+                    .padding(0.0, with(dichte) { 220.dp.toPx() }.toDouble(), 0.0, 0.0).build()), 500)
+            } else if (navLief) {
+                navLief = false
+                komponente.cameraMode = org.maplibre.android.location.modes.CameraMode.NONE
+                komponente.renderMode = org.maplibre.android.location.modes.RenderMode.COMPASS
+                k.animateCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder(k.cameraPosition)
+                    .tilt(0.0).padding(0.0, 0.0, 0.0, 0.0).build()), 500)
+            }
+        }
+        // Simulation: Standortpunkt folgt der simulierten Fahrt
+        LaunchedEffect(nav) {
+            val st = nav ?: return@LaunchedEffect
+            if (!st.simuliert) return@LaunchedEffect
+            val komponente = karte?.locationComponent ?: return@LaunchedEffect
+            if (!komponente.isLocationComponentActivated) return@LaunchedEffect
+            komponente.forceLocationUpdate(android.location.Location("sim").apply {
+                latitude = st.lat; longitude = st.lon; bearing = st.richtung; accuracy = 5f; time = System.currentTimeMillis()
+            })
         }
         // Ortskarte zu: Kamera-Polster unten wieder weg, sonst bleibt die Kartenmitte verschoben
         LaunchedEffect(suche.gewaehlt) {
@@ -310,7 +366,8 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
         // Panoramax), rechts die Kapsel aus Kartenmodus und Standort, Unterkanten bündig. Ausgeblendet, solange die
         // Kartenmodi offen sind oder die Suchkarte groß ist (wie Apple).
         val ueberSuche = (if (quer) 8.dp else suche.oberkante) + (if (quer) KNOPF_UEBER_KARTE else suche.knopfAbstand)
-        val knoepfe = !modiOffen && (quer || suche.knoepfeSichtbar > 0f)
+        val navAktiv = nav != null
+        val knoepfe = !modiOffen && !navAktiv && (quer || suche.knoepfeSichtbar > 0f)
         val knopfAlpha = if (quer) 1f else suche.knoepfeSichtbar
         if (knoepfe) Column(
             Modifier.align(Alignment.BottomStart)
@@ -323,13 +380,14 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
             KompassKnopf(karte, richtung, dunkel, glas)
             DreiDKnopf(karte, zoom, neigung, dunkel, glas)
         }
-        if (knoepfe) KartenKapsel(
+        // Kartenmodi auch während der Navigation (Stilwechsel, 216a2dc7), dann über der Fahrtkarte
+        if (knoepfe || (navAktiv && !modiOffen)) KartenKapsel(
             karte, stil, dunkel, glas, kartenmodus = { modiOffen = true },
             modifier = Modifier.align(Alignment.BottomEnd)
-                .graphicsLayer { alpha = knopfAlpha }
+                .graphicsLayer { alpha = if (navAktiv) 1f else knopfAlpha }
                 .navigationBarsPadding()
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End))
-                .padding(end = KNOPF_RAND, bottom = ueberSuche),
+                .padding(end = KNOPF_RAND, bottom = if (navAktiv) 104.dp else ueberSuche),
         )
 
         // Nordrichtungsdiagramm oben links bei der NATO-Gitterkarte (5afa410c)
@@ -396,7 +454,16 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
             style = TextStyle(fontSize = 11.sp, color = Color(if (dunkel) 0xFFA1A1A8 else 0xFF6E6E73)),
         )
 
-        Suchkarte(
+        nav?.let { st ->
+            NavBanner(st, Modifier.align(Alignment.TopCenter).padding(top = oben + 8.dp, start = 8.dp, end = 8.dp))
+            NavKarte(
+                st, ton, dunkel,
+                tonUmschalten = { Navigation.ton.value = !Navigation.ton.value },
+                beenden = { NavDienst.beenden(context) },
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp),
+            )
+        }
+        if (!navAktiv) Suchkarte(
             suche, gesamt = maxHeight, oben = oben, unten = unten, quer = quer, dunkel = dunkel, glas = glas,
             suche = suchIndex,
             nahe = { karte?.cameraPosition?.target?.let { it.latitude to it.longitude } },
@@ -510,7 +577,11 @@ val GLAS_FROST = 0.dp
 private val PAPIER_ANKER = LatLng(54.0, 10.0)
 
 /** Messschalter (nur zum Eingrenzen von Kosten, Standard: alles an). */
-data class Messschalter(val overlay: Boolean = true, val signaturen: Boolean = true, val schrift: Boolean = true) {
+data class Messschalter(
+    val overlay: Boolean = true, val signaturen: Boolean = true, val schrift: Boolean = true,
+    /** `--ez navsim true`: Navigation fährt die Route simuliert ab (216a2dc7, Test ohne Autofahrt). */
+    val navsim: Boolean = false,
+) {
     fun anwenden(f: Farbsatz): Farbsatz = f.copy(
         waldMuster = f.waldMuster && signaturen, wieseMuster = f.wieseMuster && signaturen,
         wasserSchraffur = f.wasserSchraffur && signaturen, ackerStreifen = f.ackerStreifen && signaturen,

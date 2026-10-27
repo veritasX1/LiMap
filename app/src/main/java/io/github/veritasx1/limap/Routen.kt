@@ -126,6 +126,8 @@ class RoutenZustand {
     var vorschau by mutableStateOf<Route?>(null)
     /** Gewählte „Meiden“-Optionen (alle Verkehrsmittel, je nur die passenden wirken). */
     var meiden by mutableStateOf<Set<Meiden>>(emptySet())
+    /** „Los“ gedrückt: diese Route soll navigiert werden (MainActivity startet den Dienst). */
+    var los by mutableStateOf<Route?>(null)
     /** Wegbeschreibung der gewählten Route aufgeklappt. */
     var schritte by mutableStateOf(false)
     var zeitplan by mutableStateOf(Zeitplan.JETZT)
@@ -356,7 +358,20 @@ fun RoutenInhalt(z: RoutenZustand, ziel: Treffer, dunkel: Boolean, schliessen: @
                         }
                     }
                 }
-                if (an && !z.schritte) BasicText("Wegbeschreibung", Modifier.padding(top = 4.dp), style = TextStyle(color = blau, fontSize = 15.sp))
+                if (an && !z.schritte) Row(Modifier.padding(top = 6.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    BasicText("Wegbeschreibung", Modifier.weight(1f), style = TextStyle(color = blau, fontSize = 15.sp))
+                    // „Los“ grün wie Apple (216a2dc7)
+                    if (z.start != null) BasicText(
+                        "Los",
+                        Modifier
+                            .background(Color(0xFF34C759), RoundedCornerShape(50))
+                            .liDruecken(RoundedCornerShape(50))
+                            .semantics { role = Role.Button; contentDescription = "Navigation starten" }
+                            .clickable { z.los = r }
+                            .padding(horizontal = 26.dp, vertical = 9.dp),
+                        style = TextStyle(color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
+                    )
+                }
             }
         }
         BasicText(

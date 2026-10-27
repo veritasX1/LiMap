@@ -42,8 +42,16 @@ enum class Meiden(val mittel: Verkehrsmittel, val name_: String, val option: Str
     fun verletzt(r: Route): Boolean = when (this) { MAUT -> r.maut; AUTOBAHN -> r.autobahn; FAEHRE -> r.faehre; else -> false }
 }
 
-/** Ein Fahrmanöver der Wegbeschreibung (Valhalla „maneuver“), [art] = Valhalla-Typ (Abbiegen, Kreisverkehr …). */
-data class Manoever(val text: String, val meter: Double, val sekunden: Double, val art: Int, val strassen: List<String>)
+/**
+ * Ein Fahrmanöver der Wegbeschreibung (Valhalla „maneuver“), [art] = Valhalla-Typ (Abbiegen, Kreisverkehr …).
+ * Für die Navigation (216a2dc7): [beginn] = Index in [Route.punkte], an dem das Manöver liegt, [abschnitt] = Etappe
+ * (0 = bis zum ersten Stopp), Ansagen [ankuendigung] (früh), [ansage] (kurz davor), [danach] (nach dem Manöver).
+ */
+data class Manoever(
+    val text: String, val meter: Double, val sekunden: Double, val art: Int, val strassen: List<String>,
+    val beginn: Int = 0, val abschnitt: Int = 0,
+    val ankuendigung: String? = null, val ansage: String? = null, val danach: String? = null,
+)
 
 /** Eine Route: Linie (Länge, Breite), Gesamtlänge/-zeit und die Manöver. */
 data class Route(
@@ -125,12 +133,20 @@ class Routing(private val context: Context) {
         for (i in 0 until legs.length()) {
             val leg = legs.getJSONObject(i)
             etappen += leg.getJSONObject("summary").getDouble("time")
+            // Shape-Indizes zählen je Etappe ab 0; aneinandergehängt verschieben sie sich
+            val versatz = punkte.size
             punkte += polyline6(leg.getString("shape"))
             val m = leg.getJSONArray("maneuvers")
             for (j in 0 until m.length()) {
                 val x = m.getJSONObject(j)
                 val namen = x.optJSONArray("street_names")?.let { n -> List(n.length()) { n.getString(it) } } ?: emptyList()
-                manoever += Manoever(x.getString("instruction"), x.optDouble("length") * 1000, x.optDouble("time"), x.optInt("type"), namen)
+                manoever += Manoever(
+                    x.getString("instruction"), x.optDouble("length") * 1000, x.optDouble("time"), x.optInt("type"), namen,
+                    beginn = versatz + x.optInt("begin_shape_index"), abschnitt = i,
+                    ankuendigung = x.optString("verbal_transition_alert_instruction").ifBlank { null },
+                    ansage = x.optString("verbal_pre_transition_instruction").ifBlank { null },
+                    danach = x.optString("verbal_post_transition_instruction").ifBlank { null },
+                )
             }
         }
         val s = trip.getJSONObject("summary")
