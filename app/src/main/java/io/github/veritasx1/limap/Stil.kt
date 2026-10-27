@@ -369,15 +369,16 @@ object Stil {
     )
 
     /**
-     * Katasterplan (75b35de4) nach der Liegenschaftskarte: weißer Grund, Gebäude grau mit kräftigem Rand,
-     * Flurstücksgrenzen schwarz mit Nummern ab z14, Straßen ohne Füllfarbe, Gewässer hellblau. Ohne Eigentümer.
+     * Katasterplan um 1820 (75b35de4) nach dem Erlanger Katasterplan 1821 (bayerische Uraufnahme, gemeinfrei): vergilbtes
+     * Papier, feine schwarze Parzellenlinien aus ALKIS mit roter Flurnummer, Gebäude rosa bis karmin, öffentliche
+     * Gebäude schwarz gefüllt, Gärten mit Baumschlag, Straßen und Wege nicht angelegt (Papier mit Randlinie).
      */
-    val KATASTER = HELL.copy(
-        name = "Katasterplan", land = "#FFFFFF", wasser = "#D6ECF5", wald = "#F3F7EF", gruen = "#F5F8F0", park = "#F5F8F0",
-        acker = "#FFFFFF", sand = "#FAF6EA", wohngebiet = "#FFFFFF", gewerbe = "#FFFFFF", gebaeude = "#D2D2D2", gebaeudeRand = "#4A4A4A",
-        autobahn = "#FFFFFF", autobahnRand = "#9A9A9A", hauptstrasse = "#FFFFFF", strasse = "#FFFFFF", strassenRand = "#B4B4B4",
-        weg = "#C8C8C8", bahn = "#7A7A7A", grenze = "#7A7A7A", text = "#1A1A1A", textLeise = "#4A4A4A", textHalo = "#FFFFFF",
-        wasserText = "#2A6A9A", kataster = true,
+    val KATASTER = BIEDERMEIER.copy(
+        name = "Katasterplan 1820", land = "#E9D8AE", wald = "#B9B47A", gruen = "#E9D8AE", park = "#E9D8AE",
+        acker = "#E9D8AE", sand = "#E6D4A6", wohngebiet = "#E9D8AE", gewerbe = "#E9D8AE",
+        gebaeude = "#D9907A", gebaeudeRand = "#7A2E22", oeffentlich = "#2A2420",
+        autobahn = "#E9D8AE", hauptstrasse = "#E9D8AE", strasse = "#E9D8AE", textHalo = "#E9D8AE",
+        ackerStreifen = false, gesperrteStadtteile = false, kataster = true, schriftKursiv = FELL_KURSIV,
     )
 
     /** Kamera und Kacheln auf die Testregion Schleswig-Holstein begrenzt (Olaf 26.10.). */
@@ -527,11 +528,12 @@ object Stil {
             fun katasterEbene(id: String, typ: String, schicht: String, paint: JSONObject, layout: JSONObject? = null) =
                 ebenen.put(JSONObject().put("id", id).put("type", typ).put("source", "kataster").put("source-layer", schicht)
                     .put("minzoom", 14).put("paint", paint).apply { if (layout != null) put("layout", layout) })
-            katasterEbene("flurstuecke", "line", "flurstuecke", JSONObject().put("line-color", "#1A1A1A")
+            katasterEbene("flurstuecke", "line", "flurstuecke", JSONObject().put("line-color", "#2E2418")
                 .put("line-width", zoomLinear(14 to 0.4, 18 to 1.2)).put("line-opacity", zoomLinear(14 to 0.5, 15 to 1.0)))
-            katasterEbene("flurnummern", "symbol", "flurnummern", JSONObject().put("text-color", "#1A1A1A")
-                .put("text-halo-color", f.land).put("text-halo-width", 1.0),
-                JSONObject().put("text-field", JSONArray().put("get").put("nummer")).put("text-font", JSONArray().put("Noto Sans Regular"))
+            // rote Flurnummern in Feder-Kursive wie im Vorbild
+            katasterEbene("flurnummern", "symbol", "flurnummern", JSONObject().put("text-color", "#B8322A")
+                .put("text-halo-color", f.land).put("text-halo-width", 0.8),
+                JSONObject().put("text-field", JSONArray().put("get").put("nummer")).put("text-font", JSONArray().put(f.schriftKursiv ?: "Noto Sans Italic"))
                     .put("text-size", zoomLinear(15 to 9.0, 18 to 13.0)))
         }
         if (f.beschriftung) beschriften(f, ::ebene)
