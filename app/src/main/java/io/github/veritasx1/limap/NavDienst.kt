@@ -51,6 +51,8 @@ class NavDienst : Service(), TextToSpeech.OnInitListener {
     private lateinit var routing: Routing
     private var tts: TextToSpeech? = null
     private var ttsBereit = false
+    /** Letzte Ansage vor onInit, wird nachgeholt. */
+    private var nachholen: String? = null
     private var strecke: NavStrecke? = null
     private var plan: NavPlan? = null
     private var segment = 0
@@ -110,6 +112,7 @@ class NavDienst : Service(), TextToSpeech.OnInitListener {
         ttsBereit = sprache >= TextToSpeech.LANG_AVAILABLE
         Log.i(TAG, "Sprachausgabe ${if (ttsBereit) "bereit" else "ohne Deutsch"} (setLanguage=$sprache, Stimme=${t.voice?.name})")
         Navigation.sprache.value = if (ttsBereit) null else "Keine deutsche Stimme"
+        if (ttsBereit) nachholen?.let { nachholen = null; sprechen(it) }
     }
 
     @SuppressLint("MissingPermission") // gestartet nur mit erteilter ACCESS_FINE_LOCATION
@@ -217,8 +220,10 @@ class NavDienst : Service(), TextToSpeech.OnInitListener {
         if (text.isNullOrBlank()) return
         // Straßennummern in Klammern nicht vorlesen („Ringstraße (K 29)“ → „Ringstraße“)
         val gesprochen = text.replace(Regex(" \\([A-Z][A-Za-z]? [0-9]+[a-z]?\\)"), "")
-        Log.i(TAG, "Ansage${if (!ttsBereit) " (stumm, Sprachausgabe nicht bereit)" else if (!Navigation.ton.value) " (Ton aus)" else ""}: $gesprochen")
-        if (!Navigation.ton.value || !ttsBereit) return
+        Log.i(TAG, "Ansage${if (!ttsBereit) " (wartet auf die Sprachausgabe)" else if (!Navigation.ton.value) " (Ton aus)" else ""}: $gesprochen")
+        // Vor onInit merken und nachholen (Michelle 0.1.62: erste Ansage kam 55 ms zu früh und blieb stumm)
+        if (!ttsBereit) { nachholen = gesprochen; return }
+        if (!Navigation.ton.value) return
         val r = tts?.speak(gesprochen, TextToSpeech.QUEUE_FLUSH, null, "limap-nav")
         if (r != TextToSpeech.SUCCESS) Log.w(TAG, "speak() = $r")
     }
