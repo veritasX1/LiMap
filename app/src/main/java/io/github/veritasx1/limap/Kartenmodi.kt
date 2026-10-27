@@ -258,7 +258,9 @@ private fun Kachel(
             .semantics {
                 role = Role.RadioButton
                 selected = gewaehlt
-                contentDescription = if (modus.verfuegbar) modus.name else "${modus.name}, noch nicht verfügbar"
+                // Ohne weiche Trennzeichen, sonst lesen Sprachausgaben „Kupfer-stich“ (Michelle)
+                val name = modus.name.replace("\u00AD", "")
+                contentDescription = if (modus.verfuegbar) name else "$name, noch nicht verfügbar"
             }
             .clickable(enabled = modus.verfuegbar, onClick = tippen),
         horizontalAlignment = Alignment.CenterHorizontally,

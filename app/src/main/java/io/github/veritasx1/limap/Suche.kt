@@ -176,8 +176,11 @@ class Suche(context: Context) {
         // 200 ranghöchsten aus ganz SH, und die Praxis um die Ecke fehlt (Michelle 0.1.30)
         if (nahe != null && !kurz) d.rawQuery(
             "SELECT t.art, t.name, t.zusatz, t.ort, t.lat, t.lon, t.rang, $detailSpalte, t.id, $kategorieSpalte FROM $tabelle s JOIN treffer t ON t.id = s.docid " +
-                "WHERE $tabelle MATCH ? AND t.lat BETWEEN ? AND ? AND t.lon BETWEEN ? AND ? LIMIT 200",
-            arrayOf(ausdruck, "${nahe.first - 0.27}", "${nahe.first + 0.27}", "${nahe.second - 0.45}", "${nahe.second + 0.45}"),
+                // Nächste zuerst, sonst schneidet LIMIT beliebige 200 ab (Michelle: „baeckerei“, erste 4,7 km entfernt)
+                "WHERE $tabelle MATCH ? AND t.lat BETWEEN ? AND ? AND t.lon BETWEEN ? AND ? " +
+                "ORDER BY (t.lat - ?) * (t.lat - ?) + (t.lon - ?) * (t.lon - ?) * 0.35 LIMIT 200",
+            arrayOf(ausdruck, "${nahe.first - 0.27}", "${nahe.first + 0.27}", "${nahe.second - 0.45}", "${nahe.second + 0.45}",
+                "${nahe.first}", "${nahe.first}", "${nahe.second}", "${nahe.second}"),
             abbruch,
         ).use { c ->
             val schon = liste.mapTo(HashSet()) { it.id }
@@ -204,8 +207,14 @@ class Suche(context: Context) {
                 // Nur Kategoriewörter („zahnarzt“): dann zählt die Nähe, nicht der Rang (+ 1000 − km)
                 val nurArt = woerter.all { w -> kat.any { k -> k.startsWith(w) } }
                 if (nurArt && nahe != null) 1000 - abstandKm(nahe.first, nahe.second, it.lat, it.lon).toInt()
-                else it.rang + (if (name == woerter.joinToString(" ")) 50 else 0) + (if (name.startsWith(woerter[0])) 5 else 0) +
-                    (if (artPasst) 40 else 0)
+                else {
+                    // Ohne die Kategoriewörter vergleichen: „bahnhof niebüll“ → Name „Niebüll“ ist genau (vor „Niebüll neg“)
+                    val rest = woerter.filter { w -> !(kat.any { k -> k.startsWith(w) } && !name.contains(w)) }.ifEmpty { woerter }
+                    val genau = name == woerter.joinToString(" ") || name == rest.joinToString(" ")
+                    val alleWoerter = woerter.all { w -> Regex("\\b" + Regex.escape(w)).containsMatchIn(name) }
+                    it.rang + (if (genau) 50 else if (alleWoerter) 20 else 0) + (if (name.startsWith(rest[0])) 5 else 0) +
+                        (if (artPasst) 40 else 0)
+                }
             }
                 .thenBy { t -> nahe?.let { abstandKm(it.first, it.second, t.lat, t.lon) } ?: 0.0 }
         // Doppelte Zeilen älterer Suchdateien nur einmal zeigen

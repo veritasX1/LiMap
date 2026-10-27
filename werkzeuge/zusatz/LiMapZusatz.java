@@ -111,6 +111,8 @@ public class LiMapZusatz implements Profile {
             String art = f.hasTag("amenity", "place_of_worship") || f.hasTag("building", "church", "cathedral", "chapel") ? "kirche"
                 : f.hasTag("amenity", "townhall") || f.hasTag("building", "government", "civic", "public") ? "rathaus"
                 : f.hasTag("historic", "castle", "manor") || f.hasTag("building", "castle") ? "schloss"
+                // Bahnhofsgebäude zählen wie im Katasterplan zu den öffentlichen (Michelle 0.1.51: Kiel Hbf karmin)
+                : f.hasTag("building", "train_station", "transportation") || f.hasTag("railway", "station") ? "bahnhof"
                 : f.hasTag("amenity", "school", "university", "hospital", "library", "theatre", "museum") ? "oeffentlich" : null;
             if (art != null) fc.polygon("oeffentlich").setMinZoom(13).setAttr("art", art);
         }

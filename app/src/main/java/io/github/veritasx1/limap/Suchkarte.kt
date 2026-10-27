@@ -426,8 +426,9 @@ fun Suchkarte(
                     style = TextStyle(color = grau, fontSize = 15.sp),
                 )
             } else if (treffer.isEmpty()) {
+                // Hinweis auf den Umfang (Michelle: Hamburg Hbf nicht erreichbar)
                 BasicText(
-                    "Keine Treffer",
+                    "Keine Treffer. LiMap enthält bisher nur Schleswig-Holstein.",
                     Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
                     style = TextStyle(color = grau, fontSize = 15.sp),
                 )

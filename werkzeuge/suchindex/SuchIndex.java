@@ -39,6 +39,11 @@ public class SuchIndex {
     static int[] knotenLon = new int[1 << 22];
     static int knotenAnzahl = 0;
     static final List<Object[]> wege = new ArrayList<>(); // {Map tags, long mittlererKnoten}
+    // Alle Wege (nach id sortiert im PBF): id und mittlerer Knoten, für Relationen (Kiel: Rathaus als Multipolygon)
+    static long[] wegId = new long[1 << 20];
+    static long[] wegMitte = new long[1 << 20];
+    static int wegAnzahl = 0;
+    static final List<Object[]> relationen = new ArrayList<>(); // {Map tags, long wegId}
 
     public static void main(String[] a) throws Exception {
         try (DataInputStream ein = new DataInputStream(new BufferedInputStream(new FileInputStream(a[0]), 1 << 20));
@@ -67,8 +72,17 @@ public class SuchIndex {
                 if (i < 0) continue;
                 treffer(t, knotenLat[i], knotenLon[i], true, aus);
             }
+            // Relationen an der Lage des mittleren Knotens ihres ersten äußeren Wegs
+            for (Object[] r : relationen) {
+                @SuppressWarnings("unchecked") Map<String, String> t = (Map<String, String>) r[0];
+                int w = Arrays.binarySearch(wegId, 0, wegAnzahl, (Long) r[1]);
+                if (w < 0) continue;
+                int i = Arrays.binarySearch(knotenId, 0, knotenAnzahl, wegMitte[w]);
+                if (i < 0) continue;
+                treffer(t, knotenLat[i], knotenLon[i], true, aus);
+            }
         }
-        System.err.println("fertig: " + knotenAnzahl + " Knoten, " + wege.size() + " Wege mit Suchtreffern");
+        System.err.println("fertig: " + knotenAnzahl + " Knoten, " + wege.size() + " Wege und " + relationen.size() + " Relationen mit Suchtreffern");
     }
 
     static byte[] entpacken(byte[] blob) throws Exception {
@@ -112,6 +126,7 @@ public class SuchIndex {
                 int f = p.feld();
                 if (f == 2) dicht(d, p.abschnitt(), tab, granularitaet, latVersatz, lonVersatz, aus);
                 else if (f == 3) weg(d, p.abschnitt(), tab);
+                else if (f == 4) relation(d, p.abschnitt(), tab);
                 else if (f == 1) einzelknoten(d, p.abschnitt(), tab, granularitaet, latVersatz, lonVersatz, aus);
                 else p.ueberspringen();
             }
@@ -175,13 +190,21 @@ public class SuchIndex {
     }
 
     static void weg(byte[] d, int[] a, String[] tab) {
-        int[] keys = null, vals = null; long[] refs = null;
+        int[] keys = null, vals = null; long[] refs = null; long id = 0;
         Leser l = new Leser(d, a[0], a[1]);
         while (l.weiter()) {
             int f = l.feld();
-            if (f == 2) keys = l.gepacktInt(); else if (f == 3) vals = l.gepacktInt(); else if (f == 8) refs = l.gepacktSint(); else l.ueberspringen();
+            if (f == 1) id = l.varint();
+            else if (f == 2) keys = l.gepacktInt(); else if (f == 3) vals = l.gepacktInt(); else if (f == 8) refs = l.gepacktSint(); else l.ueberspringen();
         }
-        if (keys == null || refs == null || refs.length == 0) return;
+        if (refs == null || refs.length == 0) return;
+        {
+            long r = 0;
+            for (int i = 0; i <= refs.length / 2; i++) r += refs[i];
+            if (wegAnzahl == wegId.length) { wegId = Arrays.copyOf(wegId, wegAnzahl * 2); wegMitte = Arrays.copyOf(wegMitte, wegAnzahl * 2); }
+            wegId[wegAnzahl] = id; wegMitte[wegAnzahl] = r; wegAnzahl++;
+        }
+        if (keys == null) return;
         Map<String, String> tags = new HashMap<>();
         for (int i = 0; i < keys.length; i++) tags.put(tab[keys[i]], tab[vals[i]]);
         if (!relevant(tags, true)) return;
@@ -189,6 +212,34 @@ public class SuchIndex {
         for (int i = 0; i <= refs.length / 2; i++) { ref += refs[i]; }
         mitte = ref;
         wege.add(new Object[]{tags, mitte});
+    }
+
+    /** Relation (Multipolygon u. a.) mit Suchtags: merken mit ihrem ersten äußeren (sonst ersten) Weg. */
+    static void relation(byte[] d, int[] a, String[] tab) {
+        int[] keys = null, vals = null, rollen = null, typen = null; long[] mitglieder = null;
+        Leser l = new Leser(d, a[0], a[1]);
+        while (l.weiter()) {
+            int f = l.feld();
+            if (f == 2) keys = l.gepacktInt(); else if (f == 3) vals = l.gepacktInt();
+            else if (f == 8) rollen = l.gepacktInt(); else if (f == 9) mitglieder = l.gepacktSint(); else if (f == 10) typen = l.gepacktInt();
+            else l.ueberspringen();
+        }
+        if (keys == null || mitglieder == null || typen == null) return;
+        Map<String, String> tags = new HashMap<>();
+        for (int i = 0; i < keys.length; i++) tags.put(tab[keys[i]], tab[vals[i]]);
+        // Routen, Grenzen u. ä. sind keine Orte zum Suchen
+        String typ = tags.get("type");
+        if (typ != null && !typ.equals("multipolygon") && !typ.equals("building")) return;
+        if (tags.containsKey("highway") || !relevant(tags, false)) return;
+        long id = 0, erster = -1, aussen = -1;
+        for (int i = 0; i < mitglieder.length; i++) {
+            id += mitglieder[i];
+            if (typen[i] != 1) continue; // nur Wege
+            if (erster < 0) erster = id;
+            if (aussen < 0 && rollen != null && "outer".equals(tab[rollen[i]])) aussen = id;
+        }
+        long weg = aussen >= 0 ? aussen : erster;
+        if (weg >= 0) relationen.add(new Object[]{tags, weg});
     }
 
     static boolean relevant(Map<String, String> t, boolean istWeg) {
