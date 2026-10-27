@@ -150,7 +150,10 @@ fun TempoSchild(kmh: Int?, modifier: Modifier = Modifier) {
 
 /** Fahrtkarte unten: Ankunft, Restzeit und -strecke, Ton an/aus, „Beenden“ (rot) wie Apple. */
 @Composable
-fun NavKarte(st: NavStand, ton: Boolean, dunkel: Boolean, tonUmschalten: () -> Unit, beenden: () -> Unit, modifier: Modifier = Modifier, hinweis: String? = null) {
+fun NavKarte(
+    st: NavStand, ton: Boolean, dunkel: Boolean, tonUmschalten: () -> Unit, beenden: () -> Unit, modifier: Modifier = Modifier,
+    hinweis: String? = null, hindernis: () -> Unit = {}, rueckgaengig: () -> Unit = {},
+) {
     val text = Color(if (dunkel) 0xFFFFFFFF else 0xFF000000)
     val grau = Color(if (dunkel) 0xFF98989F else 0xFF6E6E73)
     val ankunft = java.time.LocalTime.now().plusSeconds(st.restSekunden.toLong()).let { "%02d:%02d".format(it.hour, it.minute) }
@@ -166,7 +169,23 @@ fun NavKarte(st: NavStand, ton: Boolean, dunkel: Boolean, tonUmschalten: () -> U
                 "Ankunft · ${Routing.dauer(st.restSekunden)} · ${Routing.strecke(st.restMeter)}" + if (st.simuliert) " · Simulation" else "",
                 style = TextStyle(color = grau, fontSize = 15.sp),
             )
-            if (hinweis != null) BasicText(hinweis, style = TextStyle(color = Color(if (dunkel) 0xFFFF9F0A else 0xFFC93400), fontSize = 13.sp))
+            (st.meldung ?: hinweis)?.let { BasicText(it, style = TextStyle(color = Color(if (dunkel) 0xFFFF9F0A else 0xFFC93400), fontSize = 13.sp)) }
+            // „Hindernis“ (Olaf 27.10., bf2fd8da): Strecke voraus sperren und umfahren; 15 s lang „Rückgängig“
+            val rueck = st.sperren.isNotEmpty() && android.os.SystemClock.uptimeMillis() - st.sperreSeit < 15_000
+            BasicText(
+                if (rueck) "Rückgängig" else if (st.neuBerechnung) "Rechnet …" else "Hindernis",
+                Modifier.padding(top = 6.dp)
+                    .height(36.dp)
+                    .background(Color(if (rueck) (if (dunkel) 0xFF3A3A3C else 0xFFE5E5EA) else 0xFFFF9500), RoundedCornerShape(18.dp))
+                    .liDruecken(RoundedCornerShape(18.dp))
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = if (rueck) "Letzte Sperre aufheben" else "Hindernis – hier geht es nicht weiter, Route umfahren"
+                    }
+                    .clickable(enabled = !st.neuBerechnung) { if (rueck) rueckgaengig() else hindernis() }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                style = TextStyle(color = if (rueck) text else Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+            )
         }
         // Ton an/aus
         Box(

@@ -117,7 +117,11 @@ class Routing(private val context: Context) {
      * zwei Punkte; mit Stopps kommt ein Vorschlag mit einer Etappe je Abschnitt.
      */
     @Synchronized
-    fun rechnen(punkte: List<Pair<Double, Double>>, mittel: Verkehrsmittel, meiden: Set<Meiden> = emptySet()): List<Route> {
+    fun rechnen(
+        punkte: List<Pair<Double, Double>>, mittel: Verkehrsmittel, meiden: Set<Meiden> = emptySet(),
+        /** Gesperrte Stellen („Hindernis“, bf2fd8da): Valhalla meidet die Kanten daran (exclude_locations). */
+        sperren: List<Pair<Double, Double>> = emptyList(),
+    ): List<Route> {
         val optionen = JSONObject().apply { meiden.filter { it.mittel == mittel }.forEach { put(it.option, it.wert) } }
         val orte = JSONArray().apply { punkte.forEach { put(JSONObject().put("lat", it.first).put("lon", it.second)) } }
         val anfrage = JSONObject()
@@ -125,6 +129,9 @@ class Routing(private val context: Context) {
             .put("costing", mittel.costing)
             .put("costing_options", JSONObject().put(mittel.costing, optionen))
             .put("alternates", if (punkte.size == 2) 2 else 0)
+            .apply { if (sperren.isNotEmpty()) put("exclude_locations", JSONArray().apply {
+                sperren.forEach { put(JSONObject().put("lat", it.first).put("lon", it.second)) }
+            }) }
             .put("directions_options", JSONObject().put("language", "de-DE").put("units", "kilometers"))
         val start = android.os.SystemClock.uptimeMillis()
         val antwort = try {

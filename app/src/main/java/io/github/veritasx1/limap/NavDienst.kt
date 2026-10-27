@@ -61,6 +61,9 @@ class NavDienst : Service(), TextToSpeech.OnInitListener {
     /** Bereits gesprochen: (Manöver-Index, 0 = früh / 1 = spät). */
     private val gesagt = HashSet<Pair<Int, Int>>()
     private var simuliert = false
+    /** Gesperrte Stellen für die ganze Fahrt, gelten auch bei jeder Neuberechnung (bf2fd8da). */
+    private val sperren = ArrayList<Pair<Double, Double>>()
+    private var sperreSeit = 0L
     private var simMeter = 0.0
 
     /** Fahrtrichtung; im Stand liefert GPS keine, dann bleibt die letzte. */
@@ -118,9 +121,12 @@ class NavDienst : Service(), TextToSpeech.OnInitListener {
     @SuppressLint("MissingPermission") // gestartet nur mit erteilter ACCESS_FINE_LOCATION
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == STOPP) { beenden(); return START_NOT_STICKY }
+        if (intent?.action == HINDERNIS) { hindernis(); return START_NOT_STICKY }
+        if (intent?.action == RUECKGAENGIG) { rueckgaengig(); return START_NOT_STICKY }
         val p = wartend ?: run { stopSelf(); return START_NOT_STICKY }
         wartend = null
         simuliert = intent?.getBooleanExtra("sim", false) == true
+        sperren.clear(); sperreSeit = 0L
         starten(p)
         try {
             startForeground(MITTEILUNG, mitteilung("Navigation läuft"), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
@@ -176,6 +182,10 @@ class NavDienst : Service(), TextToSpeech.OnInitListener {
             p, lat, lon, richtung, idx, bis, lage.segment, rest, s.restSekunden(lage.entlang),
             neuBerechnung = rechnet, angekommen = angekommen, simuliert = simuliert,
         )
+        Navigation._stand.value = Navigation._stand.value?.copy(
+            sperren = sperren.map { doubleArrayOf(it.first, it.second) }, sperreSeit = sperreSeit,
+            meldung = meldung.takeIf { android.os.SystemClock.uptimeMillis() < meldungBis },
+        )
         mitteilungAktualisieren()
         if (angekommen) {
             if (gesagt.add(idx to 1)) sprechen(p.route.manoever[idx].ansage ?: "Sie haben Ihr Ziel erreicht.")
@@ -206,7 +216,7 @@ class NavDienst : Service(), TextToSpeech.OnInitListener {
         val start = android.os.SystemClock.uptimeMillis()
         rechner.execute {
             val neu = runCatching {
-                routing.rechnen(listOf(lat to lon) + offen.map { it.lat to it.lon }, p.mittel, p.meiden).firstOrNull()
+                routing.rechnen(listOf(lat to lon) + offen.map { it.lat to it.lon }, p.mittel, p.meiden, sperren.toList()).firstOrNull()
             }.getOrNull()
             haupt.post {
                 rechnet = false; abseits = 0
@@ -217,6 +227,70 @@ class NavDienst : Service(), TextToSpeech.OnInitListener {
                 }
             }
         }
+    }
+
+    private var meldung: String? = null
+    private var meldungBis = 0L
+
+    private fun melden(text: String) {
+        meldung = text; meldungBis = android.os.SystemClock.uptimeMillis() + 6000
+        Navigation._stand.value = Navigation._stand.value?.copy(meldung = text)
+    }
+
+    /**
+     * „Hindernis“ (Olaf 27.10., bf2fd8da): die Strecke voraus sperren und sofort umfahren. Liegt der eigene Ort auf
+     * derselben langen Kante (Autobahn), findet Valhalla mit einer nahen Sperre keinen Weg – dann wandert die Sperre
+     * weiter nach vorn (50 m, 150 m, hinter das nächste Manöver). Nur auf dem Gerät, nichts wird gemeldet.
+     */
+    private fun hindernis() {
+        val p = plan ?: return
+        val s = strecke ?: return
+        val st = Navigation.stand.value ?: return
+        if (rechnet) return
+        val abschnitt = p.route.manoever.getOrNull(st.manoever)?.abschnitt ?: 0
+        val offen = p.wegpunkte.drop(abschnitt + 1)
+        if (offen.isEmpty()) return
+        val entlang = s.lage(st.lat, st.lon, segment).entlang
+        val naechstesManoever = p.route.manoever.getOrNull(st.manoever)?.let { s.bis[it.beginn.coerceIn(0, s.bis.size - 1)] }
+        val kandidaten = listOfNotNull(entlang + 50, entlang + 150, naechstesManoever?.plus(40))
+            .filter { it < s.laenge - 20 }.distinct()
+            .map { s.punktBei(it).let { (la, lo, _) -> la to lo } }
+        if (kandidaten.isEmpty()) { melden("Kein Abschnitt voraus zum Sperren"); return }
+        rechnet = true
+        sprechen("Hindernis gemerkt. Route wird neu berechnet.", verwerfen = true)
+        val (lat, lon) = st.lat to st.lon
+        rechner.execute {
+            var ergebnis: Pair<Pair<Double, Double>, Route>? = null
+            for (k in kandidaten) {
+                val r = runCatching {
+                    routing.rechnen(listOf(lat to lon) + offen.map { it.lat to it.lon }, p.mittel, p.meiden, sperren + k).firstOrNull()
+                }.getOrNull()
+                if (r != null) { ergebnis = k to r; break }
+            }
+            haupt.post {
+                rechnet = false
+                val e = ergebnis
+                if (e == null || plan !== p) {
+                    Log.i(TAG, "Hindernis: keine Umfahrung")
+                    melden("Keine Umfahrung gefunden"); sprechen("Keine Umfahrung gefunden.")
+                    return@post
+                }
+                sperren += e.first; sperreSeit = android.os.SystemClock.uptimeMillis()
+                Log.i(TAG, "Hindernis bei ${e.first}: neue Route ${Routing.strecke(e.second.meter)}, ${Routing.dauer(e.second.sekunden)}")
+                starten(NavPlan(e.second, listOf(Startpunkt("Mein Standort", lat, lon, true)) + offen, p.mittel, p.meiden))
+                neuerOrt(lat, lon, st.richtung, 0f, 5f)
+                e.second.manoever.getOrNull(0)?.let { sprechen(it.ansage ?: it.text) }
+            }
+        }
+    }
+
+    /** Letzte Sperre aufheben und neu rechnen. */
+    private fun rueckgaengig() {
+        if (sperren.isEmpty()) return
+        sperren.removeAt(sperren.lastIndex); sperreSeit = 0L
+        val st = Navigation.stand.value ?: return
+        sprechen("Sperre aufgehoben.", verwerfen = true)
+        neuBerechnen(st.lat, st.lon, st.richtung)
     }
 
     private val simSchritt = object : Runnable {
@@ -300,6 +374,8 @@ class NavDienst : Service(), TextToSpeech.OnInitListener {
         private const val KANAL = "navigation"
         private const val MITTEILUNG = 1
         private const val STOPP = "io.github.veritasx1.limap.NAV_STOPP"
+        private const val HINDERNIS = "io.github.veritasx1.limap.NAV_HINDERNIS"
+        private const val RUECKGAENGIG = "io.github.veritasx1.limap.NAV_RUECKGAENGIG"
         private const val SIM_FAKTOR = 4.0
         /** Plan für den nächsten Start (zu groß für ein Intent-Extra, bleibt im Prozess). */
         @Volatile private var wartend: NavPlan? = null
@@ -308,6 +384,11 @@ class NavDienst : Service(), TextToSpeech.OnInitListener {
             wartend = plan
             context.startForegroundService(Intent(context, NavDienst::class.java).putExtra("sim", sim))
         }
+
+        /** „Hindernis“: Abschnitt voraus sperren und umfahren. */
+        fun hindernis(context: Context) { context.startService(Intent(context, NavDienst::class.java).setAction(HINDERNIS)) }
+
+        fun rueckgaengig(context: Context) { context.startService(Intent(context, NavDienst::class.java).setAction(RUECKGAENGIG)) }
 
         fun beenden(context: Context) {
             context.startService(Intent(context, NavDienst::class.java).setAction(STOPP))

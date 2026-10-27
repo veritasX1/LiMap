@@ -42,6 +42,12 @@ data class NavStand(
     val neuBerechnung: Boolean = false,
     val angekommen: Boolean = false,
     val simuliert: Boolean = false,
+    /** Gesperrte Stellen dieser Fahrt („Hindernis“, bf2fd8da), als (Breite, Länge). */
+    val sperren: List<DoubleArray> = emptyList(),
+    /** Zeitpunkt (uptimeMillis) der letzten Sperre – „Rückgängig“ wird 15 s lang angeboten. */
+    val sperreSeit: Long = 0L,
+    /** Kurzer Hinweis in der Fahrtkarte („Keine Umfahrung gefunden“), null = keiner. */
+    val meldung: String? = null,
 ) {
     val naechstes: Manoever? get() = plan.route.manoever.getOrNull(manoever)
     /** Tempolimit hier (km/h, -1 = unbegrenzt), null = nicht bekannt – dann nichts anzeigen (9d9e208d). */

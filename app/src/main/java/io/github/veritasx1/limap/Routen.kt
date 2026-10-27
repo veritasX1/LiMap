@@ -245,6 +245,7 @@ object RoutenLinie {
             Feature.fromGeometry(linie(routen[i].punkte)).apply { addBooleanProperty("gewaehlt", i == gewaehlt) }
         }))
         pfeil(stil, nav)
+        sperrenZeigen(stil, nav?.sperren.orEmpty())
     }
 }
 
@@ -267,6 +268,28 @@ private fun pfeil(stil: Style, nav: NavStand?) {
     quelle.setGeoJson(FeatureCollection.fromFeatures(listOfNotNull(nav?.let {
         Feature.fromGeometry(Point.fromLngLat(it.lon, it.lat)).apply { addNumberProperty("richtung", it.richtung) }
     })))
+}
+
+/** Gesperrte Stellen („Hindernis“, bf2fd8da) als rote Punkte mit weißem Balken wie das Einfahrt-verboten-Schild. */
+private const val SPERRE = "nav-sperre"
+
+private fun sperrenZeigen(stil: Style, sperren: List<DoubleArray>) {
+    val quelle = stil.getSourceAs<GeoJsonSource>(SPERRE) ?: GeoJsonSource(SPERRE).also { stil.addSource(it) }
+    if (stil.getImage(SPERRE) == null) stil.addImage(SPERRE, android.graphics.Bitmap.createBitmap(56, 56, android.graphics.Bitmap.Config.ARGB_8888).also { b ->
+        val c = android.graphics.Canvas(b)
+        val f = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        f.color = 0xFFFFFFFF.toInt(); c.drawCircle(28f, 28f, 27f, f)
+        f.color = 0xFFE30613.toInt(); c.drawCircle(28f, 28f, 24f, f)
+        f.color = 0xFFFFFFFF.toInt(); c.drawRect(12f, 23f, 44f, 33f, f)
+    })
+    if (stil.getLayer(SPERRE) == null) stil.addLayer(
+        org.maplibre.android.style.layers.SymbolLayer(SPERRE, SPERRE).withProperties(
+            org.maplibre.android.style.layers.PropertyFactory.iconImage(SPERRE),
+            org.maplibre.android.style.layers.PropertyFactory.iconAllowOverlap(true),
+            org.maplibre.android.style.layers.PropertyFactory.iconIgnorePlacement(true),
+        )
+    )
+    quelle.setGeoJson(FeatureCollection.fromFeatures(sperren.map { Feature.fromGeometry(Point.fromLngLat(it[1], it[0])) }))
 }
 
 private fun pfeilBild(): android.graphics.Bitmap {

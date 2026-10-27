@@ -467,6 +467,8 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
                 tonUmschalten = { Navigation.ton.value = !Navigation.ton.value },
                 beenden = { NavDienst.beenden(context) },
                 hinweis = sprachHinweis,
+                hindernis = { NavDienst.hindernis(context) },
+                rueckgaengig = { NavDienst.rueckgaengig(context) },
                 // Gemessene Höhe für Nennung und Tempo-Schild darüber (Michelle 0.1.64: Nennung lag hinter der Karte)
                 modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp)
                     .onSizeChanged { navKarteHoehe = with(dichte) { it.height.toDp() } },
