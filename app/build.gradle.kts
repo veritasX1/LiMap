@@ -12,8 +12,8 @@ android {
         // LiMaterial (Glas, Fensterunschärfe) braucht Android 12
         minSdk = 31
         targetSdk = 36
-        versionCode = 52
-        versionName = "0.1.51"
+        versionCode = 53
+        versionName = "0.1.52"
         // MapLibre bringt alle vier ABIs mit; Telefon und Emulator reichen
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
@@ -48,5 +48,10 @@ dependencies {
     implementation("androidx.compose.ui:ui:1.12.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
     implementation("androidx.annotation:annotation:1.9.1")
+    // Offline-Routing (f7bec9d9): Valhalla über valhalla-mobile (MIT); rechnet nur auf den eigenen Kacheln
+    // (karten/sh-valhalla.tar). Der HTTP-Kachelabruf der Bibliothek bleibt ungenutzt (kein tile_url, kein INTERNET).
+    implementation("io.github.rallista:valhalla-mobile:0.6.4")
+    implementation("io.github.rallista:valhalla-models:0.6.0")
+    implementation("io.github.rallista:valhalla-models-config:0.6.0")
     testImplementation("junit:junit:4.13.2")
 }

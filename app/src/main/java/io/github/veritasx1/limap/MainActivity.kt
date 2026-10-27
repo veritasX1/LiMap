@@ -181,6 +181,12 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
     val suche = rememberSuchkartenZustand()
     val dichte = androidx.compose.ui.platform.LocalDensity.current
     val suchIndex = remember { Suche(context) }
+    // Offline-Routing (f7bec9d9): nur mit karten/sh-valhalla.tar
+    val routing = remember { Routing(context) }
+    val routingDa = remember { routing.verfuegbar }
+    val routen = remember { RoutenZustand() }
+    // Höhe der Ortskarte in px, damit Routen über ihr eingepasst werden
+    var kartePolster by remember { mutableStateOf(0.0) }
     LaunchedEffect(suchIndex) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { suchIndex.aufwaermen() } }
 
     androidx.compose.runtime.CompositionLocalProvider(LocalKraeftigesGlas provides modus.farben(systemDunkel).kraeftigesGlas) {
@@ -221,6 +227,41 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
 
         // Gewählter Suchtreffer als roter Punkt (Ortskarte folgt mit c59661d7); nach jedem Stilwechsel neu
         LaunchedEffect(stil, suche.gewaehlt) { stil?.let { Auswahl.zeigen(context, it, suche.gewaehlt) } }
+        // Routen (f7bec9d9): Startpunkt eigener Standort, sonst Kartenmitte; Ortskartenwechsel beendet die Route
+        fun startpunkt(): Pair<Double, Double>? =
+            karte?.locationComponent?.takeIf { it.isLocationComponentActivated }?.lastKnownLocation?.let { it.latitude to it.longitude }
+        LaunchedEffect(suche.gewaehlt) {
+            routen.beenden(); routen.vorschau = null
+            val ziel = suche.gewaehlt ?: return@LaunchedEffect
+            if (!routingDa) return@LaunchedEffect
+            val von = startpunkt() ?: return@LaunchedEffect // Fahrzeit im Knopf nur vom echten Standort (Apple)
+            routen.vorschau = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { routing.rechnen(von, ziel.lat to ziel.lon, Verkehrsmittel.AUTO).firstOrNull() }.getOrNull()
+            }
+        }
+        LaunchedEffect(routen.ziel, routen.mittel) {
+            val ziel = routen.ziel ?: return@LaunchedEffect
+            val standort = startpunkt()
+            routen.abStandort = standort != null
+            val von = standort ?: karte?.cameraPosition?.target?.let { it.latitude to it.longitude } ?: return@LaunchedEffect
+            routen.rechnet = true
+            routen.routen = emptyList()
+            routen.routen = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { routing.rechnen(von, ziel.lat to ziel.lon, routen.mittel) }.getOrDefault(emptyList())
+            }
+            routen.rechnet = false
+            // Alle Vorschläge über der Karte einpassen
+            val punkte = routen.routen.flatMap { it.punkte }
+            if (punkte.size >= 2) {
+                val grenzen = org.maplibre.android.geometry.LatLngBounds.Builder().includes(punkte.map { LatLng(it[0], it[1]) }).build()
+                val rand = with(dichte) { 48.dp.toPx() }.toInt()
+                karte?.animateCamera(CameraUpdateFactory.newLatLngBounds(grenzen, rand, rand * 2, rand, kartePolster.toInt() + rand), 700)
+            }
+        }
+        LaunchedEffect(stil, routen.routen, routen.gewaehlt, dunkel, modus) {
+            val s = stil ?: return@LaunchedEffect
+            RoutenLinie.zeigen(s, routen.routen, routen.gewaehlt, modus.farben(systemDunkel).route, dunkel)
+        }
         // Ortskarte zu: Kamera-Polster unten wieder weg, sonst bleibt die Kartenmitte verschoben
         LaunchedEffect(suche.gewaehlt) {
             val k = karte ?: return@LaunchedEffect
@@ -362,6 +403,7 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
             waehlen = { t, untenFrei ->
                 // Ort mittig im freien Teil über der Ortskarte (Kamera-Polster unten = Kartenhöhe)
                 val polster = with(dichte) { untenFrei.toPx() }.toDouble()
+                kartePolster = polster
                 karte?.animateCamera(
                     CameraUpdateFactory.newCameraPosition(
                         CameraPosition.Builder().target(LatLng(t.lat, t.lon)).zoom(t.zoom).padding(0.0, 0.0, 0.0, polster).build()
@@ -369,6 +411,8 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
                     900,
                 )
             },
+            routen = routen,
+            routing = routingDa,
             // Unterer Abstand regelt die Suchkarte selbst (flach über, ab mittel auf der Gestenleiste wie iPhone)
             modifier = Modifier.align(if (quer) Alignment.BottomStart else Alignment.BottomCenter)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)),

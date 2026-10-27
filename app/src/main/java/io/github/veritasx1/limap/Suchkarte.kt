@@ -174,6 +174,9 @@ fun Suchkarte(
     standort: () -> Pair<Double, Double>?,
     /** Treffer gewählt; [untenFrei] = Höhe der Ortskarte, damit die Kamera den Ort darüber mittig setzt. */
     waehlen: (Treffer, Dp) -> Unit,
+    /** Routenplanung (f7bec9d9); [routing] = Kacheln vorhanden, sonst kein Routenknopf. */
+    routen: RoutenZustand,
+    routing: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val dichte = LocalDensity.current
@@ -281,9 +284,15 @@ fun Suchkarte(
         }
         val gewaehlt = zustand.gewaehlt
         if (gewaehlt != null) {
-            OrtskarteInhalt(gewaehlt, standort(), dunkel, glas) {
-                zustand.gewaehlt = null
-                einrasten(Stufe.FLACH)
+            OrtskarteInhalt(gewaehlt, standort(), dunkel, glas, routen, routing,
+                routeOeffnen = { routen.ziel = gewaehlt; if (zustand.stufe == Stufe.FLACH) einrasten(Stufe.MITTEL) },
+            ) {
+                // Erst die Route schließen (zurück zur Ortskarte), dann die Ortskarte
+                if (routen.ziel != null) routen.beenden()
+                else {
+                    zustand.gewaehlt = null
+                    einrasten(Stufe.FLACH)
+                }
             }
             return@Column
         }
@@ -463,7 +472,14 @@ private fun TrefferSymbol(t: Treffer, dunkel: Boolean) {
 
 /** Grundform der Ortskarte (c59661d7): Name, Art · Ort, Koordinaten, Entfernung; ✕ schließt. Details folgen. */
 @Composable
-private fun OrtskarteInhalt(t: Treffer, nahe: Pair<Double, Double>?, dunkel: Boolean, glas: LiGlasQuelle, schliessen: () -> Unit) {
+private fun OrtskarteInhalt(
+    t: Treffer, nahe: Pair<Double, Double>?, dunkel: Boolean, glas: LiGlasQuelle,
+    routen: RoutenZustand, routing: Boolean, routeOeffnen: () -> Unit, schliessen: () -> Unit,
+) {
+    if (routen.ziel == t) {
+        RoutenInhalt(routen, t, dunkel) { SchliessenKnopf(dunkel, glas, "Route schließen", schliessen) }
+        return
+    }
     val text = Color(if (dunkel) 0xFFFFFFFF else 0xFF000000)
     val grau = Color(if (dunkel) 0xFF98989F else 0xFF6E6E73)
     Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 20.dp)) {
@@ -472,24 +488,9 @@ private fun OrtskarteInhalt(t: Treffer, nahe: Pair<Double, Double>?, dunkel: Boo
                 BasicText(t.name, style = TextStyle(color = text, fontSize = 26.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold))
                 BasicText(t.unterzeile, Modifier.padding(top = 2.dp), style = TextStyle(color = grau, fontSize = 15.sp))
             }
-            Box(
-                Modifier
-                    .padding(start = 8.dp)
-                    .size(SCHLIESSEN)
-                    .liGlasFlaeche(glas, CircleShape, LiGlas.KLEIN, glasToenung(dunkel), dunkel, frost = GLAS_FROST)
-                    .liDruecken(CircleShape)
-                    .semantics { contentDescription = "Ortskarte schließen" }
-                    .clickable(onClick = schliessen),
-                contentAlignment = Alignment.Center,
-            ) {
-                val farbe = Color(if (dunkel) 0xFFEBEBF5 else 0xFF3C3C43)
-                Canvas(Modifier.size(14.dp)) {
-                    val b = 2.dp.toPx()
-                    drawLine(farbe, Offset(0f, 0f), Offset(size.width, size.height), b, StrokeCap.Round)
-                    drawLine(farbe, Offset(size.width, 0f), Offset(0f, size.height), b, StrokeCap.Round)
-                }
-            }
+            SchliessenKnopf(dunkel, glas, "Ortskarte schließen", schliessen)
         }
+        if (routing) RoutenKnopf(routen.vorschau, dunkel, routeOeffnen)
         // Öffnungszeiten wie Apple: „Geöffnet“ grün / „Geschlossen“ rot, Tipp klappt die Woche auf
         val oh = t.details["opening_hours"]
         if (oh != null) {
@@ -567,3 +568,25 @@ private fun OrtskarteInhalt(t: Treffer, nahe: Pair<Double, Double>?, dunkel: Boo
 @Composable
 private fun Abschnitt(titel: String, grau: Color) =
     BasicText(titel, Modifier.padding(top = 16.dp), style = TextStyle(color = grau, fontSize = 13.sp))
+
+/** Runder ✕-Glasknopf oben rechts in Orts- und Routenkarte. */
+@Composable
+private fun SchliessenKnopf(dunkel: Boolean, glas: LiGlasQuelle, beschreibung: String, schliessen: () -> Unit) {
+    Box(
+        Modifier
+            .padding(start = 8.dp)
+            .size(SCHLIESSEN)
+            .liGlasFlaeche(glas, CircleShape, LiGlas.KLEIN, glasToenung(dunkel), dunkel, frost = GLAS_FROST)
+            .liDruecken(CircleShape)
+            .semantics { contentDescription = beschreibung }
+            .clickable(onClick = schliessen),
+        contentAlignment = Alignment.Center,
+    ) {
+        val farbe = Color(if (dunkel) 0xFFEBEBF5 else 0xFF3C3C43)
+        Canvas(Modifier.size(14.dp)) {
+            val b = 2.dp.toPx()
+            drawLine(farbe, Offset(0f, 0f), Offset(size.width, size.height), b, StrokeCap.Round)
+            drawLine(farbe, Offset(size.width, 0f), Offset(0f, size.height), b, StrokeCap.Round)
+        }
+    }
+}

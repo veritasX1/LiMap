@@ -27,3 +27,7 @@ Fremde Bestandteile und Daten:
      (bathymetry_dtm_2024), CC BY 4.0, DOI https://doi.org/10.12770/cf51df64-56f9-4a99-b1aa-36b8d7b743a1.
    Beide: nicht zur Navigation.
 8) Planetiler (nur Werkzeug beim Kachelbau, nicht in der App) – Apache 2.0.
+9) Offline-Routing (f7bec9d9): Valhalla – MIT, https://github.com/valhalla/valhalla – eingebunden über
+   valhalla-mobile 0.6.4 (MIT, https://github.com/Rallista/valhalla-mobile) samt valhalla-models (MIT),
+   osrm-openapi (Stadia Maps) und Moshi (Apache 2.0). Routing-Kacheln (daten/routing – nicht im Repo) mit
+   pyvalhalla 3.9.1 (MIT) aus demselben OSM-Auszug erzeugt (werkzeuge/routing/kacheln.sh), Daten ODbL wie unter 4).

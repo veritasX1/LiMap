@@ -1,0 +1,144 @@
+/*
+ * Copyright 2026, LiSoftware
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package io.github.veritasx1.limap
+
+import android.content.Context
+import android.util.Log
+import com.valhalla.valhalla.Valhalla
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+/** Verkehrsmittel wie Apple (Auto, Gehen, Rad); [costing] = Valhalla-Profil. */
+enum class Verkehrsmittel(val costing: String, val name_: String) {
+    AUTO("auto", "Auto"), GEHEN("pedestrian", "Gehen"), RAD("bicycle", "Rad"),
+}
+
+/** Ein Fahrmanöver der Wegbeschreibung (Valhalla „maneuver“), [art] = Valhalla-Typ (Abbiegen, Kreisverkehr …). */
+data class Manoever(val text: String, val meter: Double, val sekunden: Double, val art: Int, val strassen: List<String>)
+
+/** Eine Route: Linie (Länge, Breite), Gesamtlänge/-zeit und die Manöver. */
+data class Route(val punkte: List<DoubleArray>, val meter: Double, val sekunden: Double, val manoever: List<Manoever>) {
+    /** Hauptstraße für „über …“ wie Apple: die Straße mit der längsten Strecke. */
+    val ueber: String? get() = manoever.filter { it.strassen.isNotEmpty() }.maxByOrNull { it.meter }?.strassen?.first()
+}
+
+/**
+ * Offline-Routing (f7bec9d9) mit Valhalla (MIT, über valhalla-mobile) auf vorgerechneten Kacheln für
+ * Schleswig-Holstein: karten/sh-valhalla.tar neben sh.pmtiles, erzeugt mit werkzeuge/routing/kacheln.sh.
+ * Kein Netz, kein Live-Verkehr (Olaf 26.10.). Ohne Datei liefert [verfuegbar] false und die Ortskarte keinen Routenknopf.
+ */
+class Routing(private val context: Context) {
+    private val kacheln = File(context.getExternalFilesDir(null), "karten/sh-valhalla.tar")
+    private var valhalla: Valhalla? = null
+
+    val verfuegbar: Boolean get() = kacheln.isFile
+
+    /** Erste Anfrage öffnet die Kacheln (einmalig ≈ 100 ms); muss außerhalb des Hauptthreads laufen. */
+    @Synchronized
+    private fun motor(): Valhalla = valhalla ?: run {
+        val vorlage = context.assets.open("routing/valhalla.json").bufferedReader().readText()
+        val konfig = File(context.filesDir, "valhalla.json")
+        konfig.writeText(vorlage.replace("@KACHELN@", kacheln.absolutePath))
+        Valhalla(konfig.absolutePath).also { valhalla = it }
+    }
+
+    /**
+     * Bis zu drei Vorschläge (Apple) von [von] nach [nach] (je Breite, Länge). Leer, wenn kein Weg gefunden wurde
+     * (z. B. Ziel auf einer Insel ohne Fähre im Profil). Wirft bei fehlenden Kacheln.
+     */
+    @Synchronized
+    fun rechnen(von: Pair<Double, Double>, nach: Pair<Double, Double>, mittel: Verkehrsmittel): List<Route> {
+        val anfrage = JSONObject()
+            .put("locations", JSONArray()
+                .put(JSONObject().put("lat", von.first).put("lon", von.second))
+                .put(JSONObject().put("lat", nach.first).put("lon", nach.second)))
+            .put("costing", mittel.costing)
+            .put("alternates", 2)
+            .put("directions_options", JSONObject().put("language", "de-DE").put("units", "kilometers"))
+        val start = android.os.SystemClock.uptimeMillis()
+        val antwort = try {
+            JSONObject(motor().routeRaw(anfrage.toString()))
+        } catch (e: Exception) {
+            // „No path could be found“ u. ä. kommt als Ausnahme mit Valhalla-Fehlertext
+            Log.w(TAG, "keine Route: ${e.message}")
+            return emptyList()
+        }
+        val routen = buildList {
+            antwort.optJSONObject("trip")?.let { add(lesen(it)) }
+            antwort.optJSONArray("alternates")?.let { a -> for (i in 0 until a.length()) a.getJSONObject(i).optJSONObject("trip")?.let { add(lesen(it)) } }
+        }
+        Log.i(TAG, "${mittel.costing}: ${routen.size} Routen in ${android.os.SystemClock.uptimeMillis() - start} ms")
+        return routen
+    }
+
+    private fun lesen(trip: JSONObject): Route {
+        val punkte = ArrayList<DoubleArray>()
+        val manoever = ArrayList<Manoever>()
+        val legs = trip.getJSONArray("legs")
+        for (i in 0 until legs.length()) {
+            val leg = legs.getJSONObject(i)
+            punkte += polyline6(leg.getString("shape"))
+            val m = leg.getJSONArray("maneuvers")
+            for (j in 0 until m.length()) {
+                val x = m.getJSONObject(j)
+                val namen = x.optJSONArray("street_names")?.let { n -> List(n.length()) { n.getString(it) } } ?: emptyList()
+                manoever += Manoever(x.getString("instruction"), x.optDouble("length") * 1000, x.optDouble("time"), x.optInt("type"), namen)
+            }
+        }
+        val s = trip.getJSONObject("summary")
+        return Route(punkte, s.getDouble("length") * 1000, s.getDouble("time"), manoever)
+    }
+
+    companion object {
+        private const val TAG = "LiMapRouting"
+
+        /** Valhalla-Linie (Polyline mit 6 Nachkommastellen) → Liste aus (Breite, Länge). */
+        fun polyline6(kodiert: String): List<DoubleArray> {
+            val aus = ArrayList<DoubleArray>()
+            var i = 0; var lat = 0L; var lon = 0L
+            fun wert(): Long {
+                var ergebnis = 0L; var shift = 0
+                while (true) {
+                    val b = kodiert[i++].code - 63
+                    ergebnis = ergebnis or ((b and 0x1f).toLong() shl shift)
+                    shift += 5
+                    if (b < 0x20) break
+                }
+                return if (ergebnis and 1L != 0L) (ergebnis shr 1).inv() else ergebnis shr 1
+            }
+            while (i < kodiert.length) {
+                lat += wert(); lon += wert()
+                aus += doubleArrayOf(lat / 1e6, lon / 1e6)
+            }
+            return aus
+        }
+
+        /** „1 Std. 5 Min.“ / „12 Min.“ wie Apple. */
+        fun dauer(sekunden: Double): String {
+            val min = Math.round(sekunden / 60).toInt().coerceAtLeast(1)
+            return if (min < 60) "$min Min." else "${min / 60} Std.${if (min % 60 != 0) " ${min % 60} Min." else ""}"
+        }
+
+        /** „850 m“ / „12,4 km“. */
+        fun strecke(meter: Double): String =
+            if (meter < 1000) "${(Math.round(meter / 10) * 10)} m"
+            else if (meter < 10_000) "%.1f km".format(meter / 1000).replace('.', ',')
+            else "${Math.round(meter / 1000)} km"
+    }
+}
