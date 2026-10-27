@@ -187,7 +187,7 @@ class NavDienst : Service(), TextToSpeech.OnInitListener {
         val offen = p.wegpunkte.drop(abschnitt + 1)
         if (offen.isEmpty()) return
         rechnet = true
-        sprechen("Route wird neu berechnet.")
+        sprechen("Route wird neu berechnet.", verwerfen = true)
         val start = android.os.SystemClock.uptimeMillis()
         rechner.execute {
             val neu = runCatching {
@@ -216,7 +216,11 @@ class NavDienst : Service(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun sprechen(text: String?) {
+    /**
+     * Ansagen hinten anstellen, damit eine laufende nicht abbricht (Michelle 0.1.63); [verwerfen] leert die
+     * Schlange, wenn ältere Ansagen nicht mehr stimmen (Neuberechnung).
+     */
+    private fun sprechen(text: String?, verwerfen: Boolean = false) {
         if (text.isNullOrBlank()) return
         // Straßennummern in Klammern nicht vorlesen („Ringstraße (K 29)“ → „Ringstraße“)
         val gesprochen = text.replace(Regex(" \\([A-Z][A-Za-z]? [0-9]+[a-z]?\\)"), "")
@@ -224,7 +228,7 @@ class NavDienst : Service(), TextToSpeech.OnInitListener {
         // Vor onInit merken und nachholen (Michelle 0.1.62: erste Ansage kam 55 ms zu früh und blieb stumm)
         if (!ttsBereit) { nachholen = gesprochen; return }
         if (!Navigation.ton.value) return
-        val r = tts?.speak(gesprochen, TextToSpeech.QUEUE_FLUSH, null, "limap-nav")
+        val r = tts?.speak(gesprochen, if (verwerfen) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, "limap-nav")
         if (r != TextToSpeech.SUCCESS) Log.w(TAG, "speak() = $r")
     }
 

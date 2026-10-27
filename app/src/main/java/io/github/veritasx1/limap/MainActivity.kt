@@ -433,7 +433,10 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
         // Quellenseite (554c0a8b). Auf kleiner Glaskapsel, weil Kartennamen nicht ausweichen können (Ottendorf).
         // Mittig zwischen den Knopfspalten (0c9698bb); umbrechen bei großer Schrift. Bei großer Suchkarte verdeckt.
         // Nur sichtbar, solange über der Suchkarte Platz ist; in „groß“ stand sie sonst in der Statusleiste
-        val nennungFrei = quer || (suche.stufe != Stufe.GROSS && suche.oberkante + 40.dp < maxHeight - unten - oben)
+        // Olaf 27.10. (2596eded): nicht mitten in der Karte. Über dem Blatt nur in der flachen Stufe (wie Apples
+        // „Rechtliches“); Orts-, Routen- und Suchkarte nennen die Quelle ab mittel selbst. Während der Navigation
+        // 10 dp über der Fahrtkarte.
+        val nennungFrei = navAktiv || quer || (suche.stufe == Stufe.FLACH && suche.oberkante + 40.dp < maxHeight - unten - oben)
         if (nennungFrei) BasicText(
             Stil.nennung(modus.farben(systemDunkel), zusatz != null, kataster != null),
             Modifier
@@ -441,7 +444,7 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
                 .navigationBarsPadding()
                 .padding(
                     start = linksFrei + KNOPF_RAND + KNOPF + 8.dp, end = KNOPF_RAND + KNOPF + 8.dp,
-                    bottom = (if (quer) 8.dp else suche.oberkante) + 10.dp,
+                    bottom = (if (navAktiv) NAV_KARTE_HOEHE + 8.dp else if (quer) 8.dp else suche.oberkante) + 10.dp,
                 )
                 .liGlasFlaeche(glas, RoundedCornerShape(50), LiGlas.KLEIN, nennungToenung(dunkel), dunkel, frost = GLAS_FROST)
                 .padding(horizontal = 6.dp, vertical = 2.dp),
@@ -479,6 +482,7 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
             },
             routen = routen,
             routing = routingDa,
+            nennung = Stil.nennung(modus.farben(systemDunkel), zusatz != null, kataster != null),
             // Unterer Abstand regelt die Suchkarte selbst (flach über, ab mittel auf der Gestenleiste wie iPhone)
             modifier = Modifier.align(if (quer) Alignment.BottomStart else Alignment.BottomCenter)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)),
@@ -563,6 +567,9 @@ private fun KartenAnsicht(kamera: DoubleArray, modifier: Modifier, bereit: (MapL
  * weiter (Parameter frost), falls ein günstigerer Weg kommt.
  */
 val GLAS_FROST = 0.dp
+
+/** Höhe der Fahrtkarte (Navigation) ohne Rand, für Elemente darüber. */
+val NAV_KARTE_HOEHE = 72.dp
 
 /**
  * Tönung aller Glasflächen über der Karte: heller bzw. dunkler als „normal“ aus dem Glasvergleich (0x66FFFFFF /

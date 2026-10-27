@@ -311,7 +311,7 @@ fun RoutenKnopf(vorschau: Route?, dunkel: Boolean, oeffnen: () -> Unit) {
  * Starten der Navigation folgt mit 216a2dc7; bis dahin klappt ein Tipp auf die gewählte Route die Wegbeschreibung auf.
  */
 @Composable
-fun RoutenInhalt(z: RoutenZustand, ziel: Treffer, dunkel: Boolean, schliessen: @Composable () -> Unit) {
+fun RoutenInhalt(z: RoutenZustand, ziel: Treffer, dunkel: Boolean, nennung: String, schliessen: @Composable () -> Unit) {
     val text = Color(if (dunkel) 0xFFFFFFFF else 0xFF000000)
     val grau = Color(if (dunkel) 0xFF98989F else 0xFF6E6E73)
     val blau = Color(if (dunkel) 0xFF0A84FF else 0xFF007AFF)
@@ -431,7 +431,7 @@ fun RoutenInhalt(z: RoutenZustand, ziel: Treffer, dunkel: Boolean, schliessen: @
             }
         }
         BasicText(
-            "Zeiten geschätzt ohne Verkehrslage · Daten: © OpenStreetMap-Mitwirkende · Routing: Valhalla",
+            "Zeiten geschätzt ohne Verkehrslage · Routing: Valhalla · $nennung",
             Modifier.padding(top = 20.dp, bottom = 24.dp), style = TextStyle(color = grau, fontSize = 11.sp),
         )
     }

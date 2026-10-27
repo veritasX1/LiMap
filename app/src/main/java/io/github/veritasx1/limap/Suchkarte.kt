@@ -177,6 +177,8 @@ fun Suchkarte(
     /** Routenplanung (f7bec9d9); [routing] = Kacheln vorhanden, sonst kein Routenknopf. */
     routen: RoutenZustand,
     routing: Boolean,
+    /** Quellen des Stils (Stil.nennung); ab mittel im Blatt statt über der Karte (2596eded). */
+    nennung: String = "© OpenStreetMap",
     modifier: Modifier = Modifier,
 ) {
     val dichte = LocalDensity.current
@@ -290,7 +292,7 @@ fun Suchkarte(
         val gewaehlt = zustand.gewaehlt
         // Während der Startwahl zeigt die Karte die Suche, die Route bleibt im Hintergrund erhalten
         if (gewaehlt != null && !routen.startWahl) {
-            OrtskarteInhalt(gewaehlt, standort(), dunkel, glas, routen, routing,
+            OrtskarteInhalt(gewaehlt, standort(), dunkel, glas, routen, routing, nennung,
                 routeOeffnen = { routen.ziel = gewaehlt; if (zustand.stufe == Stufe.FLACH) einrasten(Stufe.MITTEL) },
             ) {
                 // Erst die Route schließen (zurück zur Ortskarte), dann die Ortskarte
@@ -469,6 +471,10 @@ fun Suchkarte(
                     }
                     Box(Modifier.padding(start = 64.dp).fillMaxWidth().height(0.5.dp).background(linie))
                 }
+                // Quelle im Blatt statt über der Karte (2596eded)
+                if (treffer.isNotEmpty()) item(key = "nennung") {
+                    BasicText(nennung, Modifier.padding(20.dp), style = TextStyle(color = grau, fontSize = 11.sp))
+                }
             }
         }
     }
@@ -504,10 +510,10 @@ private fun TrefferSymbol(t: Treffer, dunkel: Boolean) {
 @Composable
 private fun OrtskarteInhalt(
     t: Treffer, nahe: Pair<Double, Double>?, dunkel: Boolean, glas: LiGlasQuelle,
-    routen: RoutenZustand, routing: Boolean, routeOeffnen: () -> Unit, schliessen: () -> Unit,
+    routen: RoutenZustand, routing: Boolean, nennung: String, routeOeffnen: () -> Unit, schliessen: () -> Unit,
 ) {
     if (routen.ziel == t) {
-        RoutenInhalt(routen, t, dunkel) { SchliessenKnopf(dunkel, glas, "Route schließen", schliessen) }
+        RoutenInhalt(routen, t, dunkel, nennung) { SchliessenKnopf(dunkel, glas, "Route schließen", schliessen) }
         return
     }
     val text = Color(if (dunkel) 0xFFFFFFFF else 0xFF000000)
@@ -591,7 +597,7 @@ private fun OrtskarteInhalt(
             Abschnitt("Entfernung", grau)
             BasicText(if (km < 1) "${(km * 1000).toInt()} m" else "%.1f km".format(km).replace('.', ','), style = TextStyle(color = text, fontSize = 17.sp))
         }
-        BasicText("Daten: © OpenStreetMap-Mitwirkende", Modifier.padding(top = 20.dp, bottom = 24.dp), style = TextStyle(color = grau, fontSize = 11.sp))
+        BasicText(nennung, Modifier.padding(top = 20.dp, bottom = 24.dp), style = TextStyle(color = grau, fontSize = 11.sp))
     }
 }
 
