@@ -107,7 +107,8 @@ fun NavBanner(st: NavStand, modifier: Modifier = Modifier, spurenZeigen: Boolean
 /** Ein Spurpfeil: alle Richtungen der Spur, weiß wenn sie zur Route passt, sonst grau. */
 @Composable
 private fun SpurPfeil(sp: Spur, modifier: Modifier) {
-    fun winkel(r: String) = when (r) {
+    // Valhalla schreibt „slight right“ mit Leerzeichen, OSM turn:lanes „slight_right“
+    fun winkel(r: String) = when (r.replace(' ', '_')) {
         "slight_right" -> 45f; "right" -> 90f; "sharp_right" -> 135f
         "slight_left" -> -45f; "left" -> -90f; "sharp_left" -> -135f
         "uturn" -> -180f; else -> 0f
