@@ -257,7 +257,8 @@ fun RoutenInhalt(z: RoutenZustand, ziel: Treffer, dunkel: Boolean, schliessen: @
                 // Hinweise wie Apple („Maut“, „Fähre“); orange, wenn es gemieden werden sollte und nicht ging
                 val hinweise = listOfNotNull("Maut".takeIf { r.maut }, "Fähre".takeIf { r.faehre })
                 if (hinweise.isNotEmpty()) {
-                    val trotz = z.meiden.any { it.mittel == z.mittel && it.verletzt(r) }
+                    // „ohne nicht möglich“ nur, wenn kein Vorschlag das Gemiedene vermeidet (Michelle 0.1.54)
+                    val trotz = z.meiden.any { m -> m.mittel == z.mittel && m.verletzt(r) && z.routen.all { m.verletzt(it) } }
                     BasicText(
                         hinweise.joinToString(" · ") + if (trotz) " – ohne nicht möglich" else "",
                         style = TextStyle(color = if (trotz) Color(if (dunkel) 0xFFFF9F0A else 0xFFC93400) else grau, fontSize = 13.sp,
@@ -265,7 +266,7 @@ fun RoutenInhalt(z: RoutenZustand, ziel: Treffer, dunkel: Boolean, schliessen: @
                     )
                 }
                 BasicText(
-                    Routing.strecke(r.meter) + (r.ueber?.let { " · über $it" } ?: "") + if (i == 0) " · Schnellste" else "",
+                    Routing.strecke(r.meter) + (r.ueber?.let { " · über $it" } ?: "") + if (r.sekunden <= z.routen.minOf { it.sekunden }) " · Schnellste" else "",
                     style = TextStyle(color = grau, fontSize = 15.sp),
                 )
                 if (an && z.schritte) r.manoever.forEach { m ->

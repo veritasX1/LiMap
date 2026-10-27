@@ -98,11 +98,13 @@ class Routing(private val context: Context) {
             Log.w(TAG, "keine Route: ${e.message}")
             return emptyList()
         }
-        // Schnellste zuerst (Michelle 0.1.52: „Schnellste“ stand an 1:06, die Alternative hatte 1:05)
+        // Routen ohne Gemiedenes vor, darunter die schnellste zuerst (Michelle 0.1.52: „Schnellste“ stand an 1:06, die
+        // Alternative hatte 1:05; 0.1.54: Valhalla liefert trotz „Maut meiden“ die Mautroute als schnellere Alternative)
+        val gemieden = meiden.filter { it.mittel == mittel }
         val routen = buildList {
             antwort.optJSONObject("trip")?.let { add(lesen(it)) }
             antwort.optJSONArray("alternates")?.let { a -> for (i in 0 until a.length()) a.getJSONObject(i).optJSONObject("trip")?.let { add(lesen(it)) } }
-        }.sortedBy { it.sekunden }
+        }.sortedWith(compareBy<Route> { r -> gemieden.count { it.verletzt(r) } }.thenBy { it.sekunden })
         Log.i(TAG, "${mittel.costing}: ${routen.size} Routen in ${android.os.SystemClock.uptimeMillis() - start} ms")
         return routen
     }
