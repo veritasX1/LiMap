@@ -69,8 +69,9 @@ object Muster {
      * Dort fügt MapLibre Builder-Bilder schon im Konstruktor ein, bevor das native Gegenstück steht – Absturz
      * „invalid native peer“ (0.1.33). Beim Snapshotter die Bilder nach dem Erzeugen mit addImage geben.
      */
-    fun mitBildern(builder: Style.Builder, f: Farbsatz, dichte: Float): Style.Builder {
+    fun mitBildern(builder: Style.Builder, f: Farbsatz, dichte: Float, papier: Bitmap? = null): Style.Builder {
         bilder(f, dichte).forEach { (id, b) -> builder.withImage(id, b) }
+        if (papier != null && (f.papier || f.papierUeber)) builder.withImage(PAPIER_MUSTER, papier)
         return builder
     }
 

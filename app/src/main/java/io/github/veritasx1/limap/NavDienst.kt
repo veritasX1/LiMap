@@ -255,8 +255,11 @@ class NavDienst : Service(), TextToSpeech.OnInitListener {
         if (offen.isEmpty()) return
         val entlang = s.lage(st.lat, st.lon, segment).entlang
         val naechstesManoever = p.route.manoever.getOrNull(st.manoever)?.let { s.bis[it.beginn.coerceIn(0, s.bis.size - 1)] }
+        // Höchstens bis zur nächsten Kreuzung in der Nähe (Michelle 0.1.73: auf der Autobahn rückte die Sperre 40 km
+        // vor und galt einem ganz anderen Abschnitt): Auto 3 km, Rad 500 m, zu Fuß 300 m
+        val weit = when (p.mittel) { Verkehrsmittel.AUTO -> 3000.0; Verkehrsmittel.RAD -> 500.0; Verkehrsmittel.GEHEN -> 300.0 }
         val kandidaten = listOfNotNull(entlang + 50, entlang + 150, naechstesManoever?.plus(40))
-            .filter { it < s.laenge - 20 }.distinct()
+            .filter { it < s.laenge - 20 && it - entlang <= weit }.distinct()
             .map { s.punktBei(it).let { (la, lo, _) -> la to lo } }
         if (kandidaten.isEmpty()) { melden("Kein Abschnitt voraus zum Sperren"); return }
         rechnet = true
@@ -268,7 +271,10 @@ class NavDienst : Service(), TextToSpeech.OnInitListener {
                 val r = runCatching {
                     routing.rechnen(listOf(lat to lon) + offen.map { it.lat to it.lon }, p.mittel, p.meiden, sperren + k).firstOrNull()
                 }.getOrNull()
-                if (r != null) { ergebnis = k to r; break }
+                // Nur gelten lassen, wenn die neue Route die Stelle wirklich meidet (sonst lag die Sperre z. B. auf
+                // der Gegenfahrbahn und die Route blieb gleich)
+                if (r != null && NavStrecke(r).lage(k.first, k.second).seitlich > 15.0) { ergebnis = k to r; break }
+                if (r != null) Log.i(TAG, "Hindernis: Sperre bei $k greift nicht (Route führt weiter dort entlang)")
             }
             haupt.post {
                 rechnet = false

@@ -418,7 +418,7 @@ object Stil {
             ebenen.put(e)
         }
 
-        // Papier: Compose-Lage über der Karte (PapierUeberlage.kt), nicht im Stil
+        // Papier: Musterfläche unter der Schrift (unten, papierMuster in PapierUeberlage.kt)
         ebene("hintergrund", "background", null, null, JSONObject().put("background-color", f.land))
 
         // Flächen von unten nach oben
@@ -535,6 +535,15 @@ object Stil {
                 .put("text-halo-color", f.land).put("text-halo-width", 0.8),
                 JSONObject().put("text-field", JSONArray().put("get").put("nummer")).put("text-font", JSONArray().put(f.schriftKursiv ?: "Noto Sans Italic"))
                     .put("text-size", zoomLinear(15 to 9.0, 18 to 13.0)))
+        }
+        // Papier über Flächen und Linien, unter der Schrift (51beacf9): eine Fläche über SH mit dem Papiermuster
+        if (f.papier || f.papierUeber) {
+            quellen.put("papier", JSONObject().put("type", "geojson").put("data", JSONObject()
+                .put("type", "Polygon").put("coordinates", JSONArray().put(JSONArray()
+                    .put(JSONArray().put(5.0).put(52.5)).put(JSONArray().put(13.0).put(52.5))
+                    .put(JSONArray().put(13.0).put(56.0)).put(JSONArray().put(5.0).put(56.0)).put(JSONArray().put(5.0).put(52.5))))))
+            ebenen.put(JSONObject().put("id", "papier").put("type", "fill").put("source", "papier")
+                .put("paint", JSONObject().put("fill-pattern", PAPIER_MUSTER).put("fill-antialias", false)))
         }
         if (f.beschriftung) beschriften(f, ::ebene)
 
