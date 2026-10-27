@@ -45,6 +45,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -197,6 +198,7 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
     val spurenAn by Navigation.spuren.collectAsState()
     val tempoAn by Navigation.tempo.collectAsState()
     LaunchedEffect(Unit) { Navigation.laden(context) }
+    var navKarteHoehe by remember { mutableStateOf(NAV_KARTE_HOEHE) }
     LaunchedEffect(suchIndex) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { suchIndex.aufwaermen() } }
 
     androidx.compose.runtime.CompositionLocalProvider(LocalKraeftigesGlas provides modus.farben(systemDunkel).kraeftigesGlas) {
@@ -447,7 +449,7 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
                 .navigationBarsPadding()
                 .padding(
                     start = linksFrei + KNOPF_RAND + KNOPF + 8.dp, end = KNOPF_RAND + KNOPF + 8.dp,
-                    bottom = (if (navAktiv) NAV_KARTE_HOEHE + 8.dp else if (quer) 8.dp else suche.oberkante) + 10.dp,
+                    bottom = (if (navAktiv) navKarteHoehe + 8.dp else if (quer) 8.dp else suche.oberkante) + 10.dp,
                 )
                 .liGlasFlaeche(glas, RoundedCornerShape(50), LiGlas.KLEIN, nennungToenung(dunkel), dunkel, frost = GLAS_FROST)
                 .padding(horizontal = 6.dp, vertical = 2.dp),
@@ -458,14 +460,16 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
             NavBanner(st, Modifier.align(Alignment.TopCenter).padding(top = oben + 8.dp, start = 8.dp, end = 8.dp), spurenZeigen = spurenAn)
             if (tempoAn) TempoSchild(
                 st.tempolimit,
-                Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 16.dp, bottom = NAV_KARTE_HOEHE + 24.dp),
+                Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 16.dp, bottom = navKarteHoehe + 24.dp),
             )
             NavKarte(
                 st, ton, dunkel,
                 tonUmschalten = { Navigation.ton.value = !Navigation.ton.value },
                 beenden = { NavDienst.beenden(context) },
                 hinweis = sprachHinweis,
-                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp),
+                // Gemessene Höhe für Nennung und Tempo-Schild darüber (Michelle 0.1.64: Nennung lag hinter der Karte)
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp)
+                    .onSizeChanged { navKarteHoehe = with(dichte) { it.height.toDp() } },
             )
         }
         if (!navAktiv) Suchkarte(
@@ -575,8 +579,8 @@ private fun KartenAnsicht(kamera: DoubleArray, modifier: Modifier, bereit: (MapL
  */
 val GLAS_FROST = 0.dp
 
-/** Höhe der Fahrtkarte (Navigation) ohne Rand, für Elemente darüber. */
-val NAV_KARTE_HOEHE = 72.dp
+/** Vorläufige Höhe der Fahrtkarte (Navigation), bis sie gemessen ist. */
+val NAV_KARTE_HOEHE = 100.dp
 
 /**
  * Tönung aller Glasflächen über der Karte: heller bzw. dunkler als „normal“ aus dem Glasvergleich (0x66FFFFFF /

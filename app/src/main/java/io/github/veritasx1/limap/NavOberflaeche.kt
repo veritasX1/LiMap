@@ -69,7 +69,7 @@ fun NavBanner(st: NavStand, modifier: Modifier = Modifier, spurenZeigen: Boolean
     val klein = when {
         ziel -> st.plan.wegpunkte.last().name
         m == null -> ""
-        else -> m.strassen.firstOrNull()?.let { s -> if (m.art in ZIEL) m.text else s } ?: m.text
+        else -> m.strasse?.let { s -> if (m.art in ZIEL) m.text else s } ?: m.text
     }
     // Spurpfeile unter dem Banner wie Apple, erst im letzten Kilometer vor dem Manöver (9d9e208d)
     val spuren = m?.spuren?.takeIf { spurenZeigen && it.isNotEmpty() && !ziel && st.bisManoever < 1000 }

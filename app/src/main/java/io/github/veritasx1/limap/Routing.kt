@@ -55,6 +55,10 @@ data class Manoever(
     val spuren: List<Spur> = emptyList(),
 )
 
+/** Straßenname vor der Nummer (Michelle 0.1.64: Banner zeigte „L 194“ statt „Ziegelteich“). */
+val Manoever.strasse: String? get() =
+    strassen.firstOrNull { !Regex("^(?:[ABKLE]|St|Kr) ?[0-9]+[a-z]?$").matches(it) } ?: strassen.firstOrNull()
+
 /** Eine Fahrspur aus turn:lanes: Pfeilrichtungen („left“, „straight“ …) und ob sie zur Route passt. */
 data class Spur(val richtungen: List<String>, val passend: Boolean, val passendeRichtung: String? = null)
 
