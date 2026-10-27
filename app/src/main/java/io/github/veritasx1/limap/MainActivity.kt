@@ -254,9 +254,9 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
             }
             routen.rechnet = false
             // Alle Vorschläge über der Karte einpassen
-            val punkte = routen.routen.flatMap { it.punkte }
-            if (punkte.size >= 2) {
-                val grenzen = org.maplibre.android.geometry.LatLngBounds.Builder().includes(punkte.map { LatLng(it[0], it[1]) }).build()
+            val linie = routen.routen.flatMap { it.punkte }
+            if (linie.size >= 2) {
+                val grenzen = org.maplibre.android.geometry.LatLngBounds.Builder().includes(linie.map { LatLng(it[0], it[1]) }).build()
                 val rand = with(dichte) { 48.dp.toPx() }.toInt()
                 karte?.animateCamera(CameraUpdateFactory.newLatLngBounds(grenzen, rand, rand * 2, rand, kartePolster.toInt() + rand), 700)
             }
