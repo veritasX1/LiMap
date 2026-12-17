@@ -345,8 +345,17 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
         LaunchedEffect(karte, dunkel, modus, messen.value) {
             val k = karte ?: return@LaunchedEffect
             val farben = messen.value.anwenden(modus.farben(systemDunkel))
-            k.setStyle(Muster.mitBildern(Style.Builder().fromJson(Stil.json(farben, datei.absolutePath, zusatz, kataster)), farben, dichte.density,
-                papierBild.takeIf { messen.value.overlay })) { geladen ->
+            // ANR 0.1.75 (Michelle 17.12.: Kontrast → Kupferstich → Nacht schnell hintereinander): Stil-JSON und Muster
+            // entstanden auf dem Hauptthread, jeder Tipp stapelte einen weiteren Bau. Jetzt kurz warten (ein neuer Modus
+            // bricht diesen Effekt ab, nur der letzte wird gebaut) und JSON + Musterbilder im Hintergrund erzeugen.
+            kotlinx.coroutines.delay(150)
+            val (json, muster) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                Stil.json(farben, datei.absolutePath, zusatz, kataster) to Muster.bilder(farben, dichte.density)
+            }
+            val bauer = Style.Builder().fromJson(json)
+            muster.forEach { (id, b) -> bauer.withImage(id, b) }
+            papierBild.takeIf { messen.value.overlay }?.let { if (farben.papier || farben.papierUeber) bauer.withImage(PAPIER_MUSTER, it) }
+            k.setStyle(bauer) { geladen ->
                 stil = geladen
                 // War der Standort schon erlaubt, gleich anzeigen (ohne Kamera zu bewegen)
                 standortAktivieren(context, k, geladen)
