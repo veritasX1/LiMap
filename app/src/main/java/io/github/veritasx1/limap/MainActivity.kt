@@ -543,6 +543,7 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
                 KartenmodiBlatt(
                     gewaehlt = modus,
                     dunkel = dunkel,
+                    kartenDunkel = systemDunkel,
                     glas = glas,
                     kartenDatei = datei.absolutePath,
                     kamera = karte?.cameraPosition ?: CameraPosition.Builder().target(LatLng(kamera[0], kamera[1])).zoom(kamera[2]).build(),

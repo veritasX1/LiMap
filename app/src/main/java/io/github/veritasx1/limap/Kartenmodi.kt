@@ -179,6 +179,8 @@ private val KACHEL_INNEN = 16.dp
 fun KartenmodiBlatt(
     gewaehlt: Kartenmodus,
     dunkel: Boolean,
+    /** Erscheinungsbild der Karte (System), nicht der Bedienung – siehe [Vorschauen]. */
+    kartenDunkel: Boolean,
     glas: LiGlasQuelle,
     kartenDatei: String,
     kamera: CameraPosition,
@@ -189,7 +191,7 @@ fun KartenmodiBlatt(
     val text = Color(if (dunkel) 0xFFFFFFFF else 0xFF000000)
     val grau = Color(if (dunkel) 0xFF98989F else 0xFF8A8A8E)
     val blau = Color(if (dunkel) 0xFF0A84FF else 0xFF007AFF)
-    val vorschauen = Vorschauen(kartenDatei, kamera, dunkel)
+    val vorschauen = Vorschauen(kartenDatei, kamera, kartenDunkel)
     Column(
         modifier
             .padding(start = BLATT_RAND, end = BLATT_RAND, bottom = BLATT_UNTEN)
@@ -316,7 +318,14 @@ private fun SchliessenKnopf(dunkel: Boolean, glas: LiGlasQuelle, schliessen: () 
     }
 }
 
-/** Vorschaubilder je Modus aus den eigenen Kacheln am aktuellen Ausschnitt, einmal je Öffnen. */
+/**
+ * Vorschaubilder je Modus aus den eigenen Kacheln am aktuellen Ausschnitt, einmal je Öffnen.
+ *
+ * ANR/Speicher 0.1.75–0.1.77 (Michelle 17.12.): Der Schlüssel war die Bedienungs-Helligkeit. Die kippt bei
+ * Nacht ↔ hellen Modi, und jeder Tipp startete alle Vorschauen neu – je eine MapLibre-Instanz mit eigenem
+ * GL-Kontext, alle gleichzeitig. Das kostete Sekunden auf dem Hauptthread und Gigabytes (LMK tötete Olafs Apps).
+ * Jetzt: Schlüssel nur das Karten-Erscheinungsbild (System) und die Vorschauen strikt nacheinander, immer nur eine.
+ */
 @Composable
 private fun Vorschauen(kartenDatei: String, kamera: CameraPosition, dunkel: Boolean): Map<String, Bitmap> {
     val context = LocalContext.current
@@ -326,10 +335,15 @@ private fun Vorschauen(kartenDatei: String, kamera: CameraPosition, dunkel: Bool
         val flach = CameraPosition.Builder().target(kamera.target ?: LatLng(54.3233, 10.1228))
             .zoom((kamera.zoom - 1.0).coerceAtLeast(6.0)).build()
         // Vorschauen nur für verfügbare Modi und Satellit (Apple-Reihe); die übrigen ausgegrauten bleiben leer
-        val laeufe = Kartenmodi.ALLE.filter { it.verfuegbar || it in Kartenmodi.APPLE }.map { modus ->
+        val offen = Kartenmodi.ALLE.filter { it.verfuegbar || it in Kartenmodi.APPLE }.toMutableList()
+        var laufend: MapSnapshotter? = null
+        var aus = false
+        fun naechste() {
+            if (aus) return
+            val modus = offen.removeFirstOrNull() ?: run { laufend = null; return }
             // Ausgegraute Modi zeigen die Karte im passenden Erscheinungsbild (Satellit stach dunkel hell heraus)
             val farben = if (modus.verfuegbar) modus.farben(dunkel) else if (dunkel) Stil.DUNKEL else Stil.HELL
-            MapSnapshotter(
+            laufend = MapSnapshotter(
                 context,
                 MapSnapshotter.Options(KACHEL.value.toInt(), KACHEL.value.toInt())
                     .withStyleJson(Stil.json(farben, kartenDatei, zusatzDatei(kartenDatei), katasterDatei(kartenDatei)))
@@ -339,10 +353,11 @@ private fun Vorschauen(kartenDatei: String, kamera: CameraPosition, dunkel: Bool
             ).also { s ->
                 // Muster erst nach dem Erzeugen geben (siehe Muster.mitBildern)
                 Muster.bilder(farben, dichte).forEach { (id, b) -> s.addImage(id, b, false) }
-                s.start({ bild -> bilder[modus.id] = bild.bitmap })
+                s.start({ bild -> if (!aus) { bilder[modus.id] = bild.bitmap; naechste() } }, { _ -> naechste() })
             }
         }
-        onDispose { laeufe.forEach { it.cancel() } }
+        if (bilder.isEmpty()) naechste()
+        onDispose { aus = true; laufend?.cancel(); laufend = null }
     }
     return bilder
 }
