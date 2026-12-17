@@ -42,6 +42,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.flow.conflate
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -342,24 +343,34 @@ private fun LiMapOberflaeche(sprung: androidx.compose.runtime.State<DoubleArray?
             }
         }
 
-        LaunchedEffect(karte, dunkel, modus, messen.value) {
+        // ANR 0.1.75/0.1.76 (Michelle 17.12.: Kontrast → Kupferstich → Nacht schnell hintereinander): jeder Wechsel rief
+        // setStyle, während der vorige Stil noch lud – die Ladevorgänge stapelten sich auf dem Hauptthread. Jetzt EIN
+        // Ablauf je Karte: conflate() behält nur den neuesten Wunsch, setStyle kommt erst, wenn der vorige Stil fertig
+        // geladen ist; Stil-JSON und Musterbilder entstehen im Hintergrund.
+        val systemDunkelAktuell by androidx.compose.runtime.rememberUpdatedState(systemDunkel)
+        LaunchedEffect(karte) {
             val k = karte ?: return@LaunchedEffect
-            val farben = messen.value.anwenden(modus.farben(systemDunkel))
-            // ANR 0.1.75 (Michelle 17.12.: Kontrast → Kupferstich → Nacht schnell hintereinander): Stil-JSON und Muster
-            // entstanden auf dem Hauptthread, jeder Tipp stapelte einen weiteren Bau. Jetzt kurz warten (ein neuer Modus
-            // bricht diesen Effekt ab, nur der letzte wird gebaut) und JSON + Musterbilder im Hintergrund erzeugen.
-            kotlinx.coroutines.delay(150)
-            val (json, muster) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                Stil.json(farben, datei.absolutePath, zusatz, kataster) to Muster.bilder(farben, dichte.density)
-            }
-            val bauer = Style.Builder().fromJson(json)
-            muster.forEach { (id, b) -> bauer.withImage(id, b) }
-            papierBild.takeIf { messen.value.overlay }?.let { if (farben.papier || farben.papierUeber) bauer.withImage(PAPIER_MUSTER, it) }
-            k.setStyle(bauer) { geladen ->
-                stil = geladen
-                // War der Standort schon erlaubt, gleich anzeigen (ohne Kamera zu bewegen)
-                standortAktivieren(context, k, geladen)
-            }
+            androidx.compose.runtime.snapshotFlow { Triple(modus, messen.value, systemDunkelAktuell) }
+                .conflate()
+                .collect { (m, mess, sysDunkel) ->
+                    val farben = mess.anwenden(m.farben(sysDunkel))
+                    val (json, muster) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        Stil.json(farben, datei.absolutePath, zusatz, kataster) to Muster.bilder(farben, dichte.density)
+                    }
+                    val bauer = Style.Builder().fromJson(json)
+                    muster.forEach { (id, b) -> bauer.withImage(id, b) }
+                    papierBild.takeIf { mess.overlay }?.let { if (farben.papier || farben.papierUeber) bauer.withImage(PAPIER_MUSTER, it) }
+                    val geladen = kotlinx.coroutines.withTimeoutOrNull(15_000) {
+                        kotlinx.coroutines.suspendCancellableCoroutine<Style> { weiter ->
+                            k.setStyle(bauer) { if (weiter.isActive) weiter.resumeWith(Result.success(it)) }
+                        }
+                    }
+                    if (geladen != null) {
+                        stil = geladen
+                        // War der Standort schon erlaubt, gleich anzeigen (ohne Kamera zu bewegen)
+                        standortAktivieren(context, k, geladen)
+                    }
+                }
         }
 
         DisposableEffect(karte) {
