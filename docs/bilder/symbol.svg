@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="4 4 100 100" width="120" height="120">
+<defs><clipPath id="m"><rect x="9" y="9" width="90" height="90" rx="20.3"/></clipPath><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F1EBDA"/><stop offset="1" stop-color="#DCD2B6"/></linearGradient></defs>
+<g clip-path="url(#m)"><rect width="108" height="108" fill="url(#g)"/>
+<g transform="translate(18 18) scale(0.72)">
+<path fill="#7FB8F0" fill-opacity="0.7" d="M60,-30 L60,0 C64,30 90,34 100,40 L130,40 L130,-30 Z"/>
+<path fill="#7FB069" fill-opacity="0.45" d="M-30,76 L0,74 C20,70 30,84 46,80 S70,60 100,66 L130,66 L130,130 L-30,130 Z"/>
+<path fill="none" stroke="#3D8FE0" stroke-width="11.5" stroke-linecap="round" d="M26,74 C28,56 44,60 50,52 S60,44 68,45"/>
+<path fill="#FFFFFF" stroke="#3D8FE0" stroke-width="4" d="M19,74 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0"/>
+<path fill="#E5463B" d="M68,43 L57.6,29 A12,12 0 1,1 78.4,29 Z"/>
+<path fill="#FFFFFF" d="M63.6,23 a4.4,4.4 0 1,0 8.8,0 a4.4,4.4 0 1,0 -8.8,0"/>
+</g></g>
+
+</svg>
